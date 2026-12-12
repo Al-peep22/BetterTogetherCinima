@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Our List · Our Movie Nights</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main class="container">
+    <h1 class="page-title">Our List</h1>
+    <p class="sub">Everything we've watched, and what's waiting for us.</p>
+
+    <div class="hint"><b>How to use:</b> type in the search box, pick a tab, then narrow down with the filters. Tap a poster or <b>Rate it</b> to add your score.</div>
+    <div class="filter-bar">
+    <div class="searchbar"><input id="q" type="search" aria-label="Search" placeholder="Search title, genre, year, plot or review…" autocomplete="off"></div>
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-status="watched">Watched</button>
+      <button class="tab" data-status="watchlist">Watchlist</button>
+      <button class="tab" data-status="all">All</button>
+    </div>
+    <div class="filters">
+      <div><label>Type</label><select id="type"><option value="">Movies &amp; shows</option><option value="movie">Movies</option><option value="show">Shows</option></select></div>
+      <div><label>Genre</label><select id="genre"><option value="">All genres</option></select></div>
+      <div><label>Min. average rating</label><select id="minRating"><option value="0">Any</option><option value="5">5+</option><option value="6">6+</option><option value="7">7+</option><option value="8">8+</option><option value="9">9+</option></select></div>
+      <div><label>Rating status</label><select id="rated"><option value="">Any</option><option value="mine-no">I haven't rated</option><option value="theirs-no">Partner hasn't rated</option><option value="both">Rated by both</option></select></div>
+      <div><label>Sort by</label><select id="sort"><option value="recent">Recently added</option><option value="watched">Date watched</option><option value="rating">Highest rated</option><option value="lowest">Lowest rated</option><option value="title">Title A–Z</option><option value="year">Year (newest)</option></select></div>
+    </div>
+    <div class="filter-head"><div class="count" id="count" style="margin:0"></div><button class="btn ghost small" id="clear">✕ Clear filters</button></div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </main>
+
+  <div class="modal-bg" id="rateModal"><div class="modal" id="rateBox"></div></div>
+  <script src="/js/main.js"></script>
+  <script src="/js/movies.js"></script>
+</body>
+</html>

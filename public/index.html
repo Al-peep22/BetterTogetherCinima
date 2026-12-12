@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home · Our Movie Nights</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main class="container">
+    <section class="hero">
+      <h1>What should we watch tonight?</h1>
+      <p>Every movie and show we've shared, rated by both of us.</p>
+      <form class="searchbar" id="search"><input id="q" type="search" placeholder="Search our movies and shows…" autocomplete="off"></form>
+    </section>
+
+    <div class="panel stats" id="stats"></div>
+
+    <div class="section-title"><h2>Tonight's pick</h2><a href="#" id="reroll">Pick another ↻</a></div>
+    <div class="panel pick" id="pick"><div class="meta">Add something to your watchlist to get a suggestion.</div></div>
+
+    <div class="section-title"><h2>Recently watched</h2><a href="/movies.html">See all →</a></div>
+    <div class="grid" id="recent"></div>
+  </main>
+  <script src="/js/main.js"></script>
+  <script>
+    (async () => {
+      await App.init('index');
+      const movies = await App.api('/api/movies');
+      const watched = movies.filter((m) => m.status === 'watched');
+      const queue = movies.filter((m) => m.status === 'watchlist');
+
+      document.getElementById('search').onsubmit = (e) => {
+        e.preventDefault();
+        location.href = '/movies.html?q=' + encodeURIComponent(q.value);
+      };
+
+      const avgs = watched.map(App.average).filter((a) => a !== null);
+      const overall = avgs.length ? (avgs.reduce((a, b) => a + b, 0) / avgs.length).toFixed(1) : '–';
+      const best = [...watched].filter((m) => App.average(m) !== null).sort((a, b) => App.average(b) - App.average(a))[0];
+      document.getElementById('stats').innerHTML = [
+        [watched.length, 'Watched together'],
+        [watched.filter((m) => m.type === 'movie').length, 'Movies'],
+        [watched.filter((m) => m.type === 'show').length, 'Shows'],
+        [queue.length, 'On our watchlist'],
+        [overall, 'Average rating'],
+      ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('')
+        + (best ? `<div class="stat"><b>${App.esc(best.title)}</b><span>Our top rated · ${App.average(best).toFixed(1)}</span></div>` : '');
+
+      const pickEl = document.getElementById('pick');
+      const roll = () => {
+        if (!queue.length) return;
+        const m = queue[Math.floor(Math.random() * queue.length)];
+        pickEl.innerHTML = `<div class="poster">${App.posterHtml(m)}</div>
+          <div style="flex:1;min-width:200px"><h3>${App.esc(m.title)}</h3>
+          <div class="meta">${m.type === 'show' ? 'Show' : 'Movie'}${m.year ? ' · ' + App.esc(m.year) : ''}${m.genre ? ' · ' + App.esc(m.genre) : ''}</div>
+          <p style="margin:10px 0">${App.esc(m.overview).slice(0, 220)}</p>
+          <a class="btn small" href="/movies.html?status=watchlist&q=${encodeURIComponent(m.title)}">Open in list</a></div>`;
+      };
+      document.getElementById('reroll').onclick = (e) => { e.preventDefault(); roll(); };
+      roll();
+
+      const recent = [...watched].sort((a, b) => (b.watchedDate || '').localeCompare(a.watchedDate || '')).slice(0, 6);
+      document.getElementById('recent').innerHTML = recent.length
+        ? recent.map((m) => {
+            const a = App.average(m);
+            return `<a class="card" href="/movies.html?q=${encodeURIComponent(m.title)}"><div class="poster">${App.posterHtml(m)}</div>
+              <div class="card-body"><h3>${App.esc(m.title)}</h3><div class="meta">${App.formatDate(m.watchedDate)}</div>
+              <div class="avg">${a === null ? 'Not rated yet' : '★ ' + a.toFixed(1)}</div></div></a>`;
+          }).join('')
+        : '<div class="empty" style="grid-column:1/-1">Nothing watched yet — <a href="/add.html" style="color:var(--rose2)">add your first one</a>.</div>';
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: our-movie-nights
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm start
+    disk:
+      name: app-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /var/data
+      - key: USER1_NAME
+        sync: false
+      - key: USER1_PASS
+        sync: false
+      - key: USER2_NAME
+        sync: false
+      - key: USER2_PASS
+        sync: false

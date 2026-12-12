@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add More · Our Movie Nights</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main class="container">
+    <h1 class="page-title">Add More</h1>
+    <p class="sub">Something we watched, or something we want to.</p>
+
+    <div class="hint"><b>Two steps:</b> fill in the title and details, then press <b>Add to our list</b>. Choose <b>Watched</b> to rate it right away, or <b>Want to watch</b> to save it for later.</div>
+
+    <div class="panel" id="lookup" hidden>
+      <label for="tq">Find a title (powered by TMDB)</label>
+      <div class="searchbar"><input id="tq" type="search" placeholder="Search movies and shows…" autocomplete="off"></div>
+      <div class="results" id="results"></div>
+    </div>
+
+    <form class="panel" id="form" style="margin-top:20px">
+      <div class="row">
+        <div class="field" style="grid-column:1/-1"><label for="title">Title *</label><input id="title" required></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Type</label>
+          <div class="seg"><label><input type="radio" name="type" value="movie" checked><span>🎬 Movie</span></label><label><input type="radio" name="type" value="show"><span>📺 Show</span></label></div></div>
+        <div class="field"><label>Status</label>
+          <div class="seg"><label><input type="radio" name="status" value="watched" checked><span>Watched</span></label><label><input type="radio" name="status" value="watchlist"><span>Want to watch</span></label></div></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="year">Year</label><input id="year" inputmode="numeric" maxlength="4" placeholder="2024"></div>
+        <div class="field"><label for="genre">Genre(s)</label><input id="genre" placeholder="Romance, Comedy"></div>
+        <div class="field" id="dateField"><label for="date">Date watched</label><input id="date" type="date"></div>
+      </div>
+      <div class="field"><label for="poster">Poster image URL (optional)</label><input id="poster" type="url" placeholder="https://…"></div>
+      <div class="field"><label for="overview">Notes / plot (optional)</label><textarea id="overview"></textarea></div>
+      <button class="btn">Add to our list</button>
+    </form>
+  </main>
+  <script src="/js/main.js"></script>
+  <script>
+    (async () => {
+      await App.init('add');
+      const $ = (id) => document.getElementById(id);
+      $('date').value = App.today();
+      const radio = (n) => document.querySelector(`input[name=${n}]:checked`).value;
+
+      document.querySelectorAll('input[name=status]').forEach((r) => r.onchange = () => { $('dateField').hidden = radio('status') !== 'watched'; });
+
+      const { enabled } = await App.api('/api/movies/tmdb/status');
+      $('lookup').hidden = !enabled;
+
+      let timer;
+      $('tq').oninput = () => {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          const q = $('tq').value.trim();
+          if (!q) { $('results').innerHTML = ''; return; }
+          try {
+            const items = await App.api('/api/movies/tmdb/search?q=' + encodeURIComponent(q));
+            $('results').innerHTML = items.map((m, i) => `<div class="result" data-i="${i}"><div class="poster">${App.posterHtml(m)}</div><div class="t"><b>${App.esc(m.title)}</b><br>${App.esc(m.year)} · ${m.type}</div></div>`).join('') || '<div class="meta">No results.</div>';
+            $('results').onclick = (e) => {
+              const el = e.target.closest('.result');
+              if (!el) return;
+              const m = items[el.dataset.i];
+              $('title').value = m.title; $('year').value = m.year; $('poster').value = m.poster; $('overview').value = m.overview;
+              document.querySelector(`input[name=type][value=${m.type}]`).checked = true;
+              $('form').scrollIntoView({ behavior: 'smooth' });
+            };
+          } catch (e) { App.toast(e.message); }
+        }, 350);
+      };
+
+      $('form').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await App.api('/api/movies', 'POST', {
+            title: $('title').value, type: radio('type'), status: radio('status'), year: $('year').value,
+            genre: $('genre').value, poster: $('poster').value, overview: $('overview').value, watchedDate: $('date').value,
+          });
+          App.toast('Added ♥');
+          const status = radio('status');
+          $('form').reset();
+          $('date').value = App.today();
+          setTimeout(() => { location.href = `/movies.html?status=${status}`; }, 700);
+        } catch (err) { App.toast(err.message); }
+      };
+    })();
+  </script>
+</body>
+</html>

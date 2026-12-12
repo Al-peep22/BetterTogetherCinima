@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Our Story · Our Movie Nights</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/our-story.css">
+</head>
+<body>
+  <nav id="nav"></nav>
+  <main class="container">
+    <section class="story-hero">
+      <h1 class="page-title">Our Story</h1>
+      <p class="sub" style="margin-bottom:0">Every moment, every note, every memory.</p>
+      <div class="together" id="together"></div>
+      <div class="toolbar">
+        <button class="btn" data-add="events">+ Add a moment</button>
+        <button class="btn" data-add="notes">+ Write a note or letter</button>
+        <button class="btn" data-add="photos">+ Add a photo</button>
+      </div>
+    </section>
+
+    <nav class="jump" aria-label="Jump to section"><a href="#timeline-h">⏳ Timeline</a><a href="#notes-h">✉ Notes &amp; Letters</a><a href="#photos-h">📷 Photos</a></nav>
+
+    <div class="section-title" id="timeline-h"><h2>Our Timeline</h2></div>
+    <div class="timeline" id="timeline"></div>
+
+    <div class="section-title" id="notes-h"><h2>Love Notes &amp; Letters</h2><span class="meta">Tap a note to read it</span></div>
+    <div class="notes" id="notes"></div>
+
+    <div class="section-title" id="photos-h"><h2>Us</h2><a href="#" id="shuffle">Shuffle ↻</a></div>
+    <div class="gallery" id="gallery"></div>
+  </main>
+
+  <div class="modal-bg" id="modal"><div class="modal" id="box"></div></div>
+  <script src="/js/main.js"></script>
+  <script src="/js/our-story.js"></script>
+</body>
+</html>

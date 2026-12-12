@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Our Movie Nights</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="login-wrap">
+    <div class="panel">
+      <h1>♥ Our Movie Nights</h1>
+      <p class="meta">Just for the two of us</p>
+      <form id="form">
+        <div class="field"><label for="name">Name</label><input id="name" autocomplete="username" required></div>
+        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+        <div class="error" id="error"></div>
+        <button class="btn" style="width:100%;justify-content:center">Sign in</button>
+      </form>
+    </div>
+  </div>
+  <script src="/js/main.js"></script>
+  <script>
+    document.getElementById('form').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await App.api('/api/auth/login', 'POST', { name: document.getElementById('name').value, password: document.getElementById('password').value });
+        location.href = '/index.html';
+      } catch (err) { document.getElementById('error').textContent = err.message; }
+    };
+  </script>
+</body>
+</html>
