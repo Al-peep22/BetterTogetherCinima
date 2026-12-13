@@ -35,4 +35,6 @@ The Add More page supports manual entry. To enable automatic title and year sear
 
 On Our List, select a movie or show to view its details, add a star rating and thoughts, edit it, or delete it. In the edit form, Enter saves and Shift+Enter adds a new line in the plot.
 
+Watched dates are optional. Enter `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` for a movie's watched date or a show's start and finish dates. A show without a finish date is shown as ongoing. Previously saved show watched dates remain visible separately.
+
 For local development, create a `.env` file with your settings and run `npm start`.

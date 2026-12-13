@@ -131,10 +131,10 @@ input[type=range] { padding: 0; accent-color: var(--rose); }
 .hero h1 { font-size: clamp(2.2rem, 6vw, 4rem); line-height: 1.1; background: linear-gradient(135deg, #fff, var(--rose2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .hero p { color: var(--muted); margin: 14px auto 26px; max-width: 540px; }
 .hero .searchbar { max-width: 640px; margin: 0 auto; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; margin-top: 36px; }
-.stat { text-align: center; }
-.stat b { font-size: 2rem; display: block; color: var(--rose2); font-family: Georgia, serif; }
-.stat span { color: var(--muted); font-size: .85rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-top: 28px; padding: 10px 12px; }
+.stat { min-width: 0; text-align: center; }
+.stat b { font-size: 1.1rem; line-height: 1.2; display: block; color: var(--rose2); font-family: Georgia, serif; overflow-wrap: anywhere; }
+.stat span { color: var(--muted); font-size: .75rem; }
 .pick { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
 .pick .poster { width: 120px; aspect-ratio: 2/3; border-radius: 12px; overflow: hidden; flex-shrink: 0; }
 

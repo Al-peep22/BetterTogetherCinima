@@ -107,12 +107,32 @@ router.get('/omdb/details/:id', async (req, res) => {
 });
 
 // --- Our list ---
+function validDate(value) {
+  if (typeof value !== 'string') return false;
+  if (!value) return true;
+  const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = match[2] ? Number(match[2]) : 1;
+  const day = match[3] ? Number(match[3]) : 1;
+  if (!year || month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= days[month - 1];
+}
+
+function datesValid(body) {
+  return ['watchedDate', 'startedDate', 'finishedDate'].every((key) =>
+    body[key] === undefined || validDate(body[key]));
+}
+
 router.get('/', async (req, res) => res.json(await getStorage().getMovies()));
 
 router.post('/', async (req, res) => {
   const b = req.body || {};
   const title = String(b.title || '').trim();
   if (!title) return res.status(400).json({ error: 'Title is required.' });
+  if (!datesValid(b)) return res.status(400).json({ error: 'Dates must be valid and use YYYY, YYYY-MM, or YYYY-MM-DD.' });
   const watched = b.status === 'watched';
   const item = {
     id: crypto.randomUUID(),
@@ -123,7 +143,9 @@ router.post('/', async (req, res) => {
     poster: String(b.poster || '').trim(),
     overview: String(b.overview || '').trim(),
     status: watched ? 'watched' : 'watchlist',
-    watchedDate: watched ? String(b.watchedDate || new Date().toISOString().slice(0, 10)) : '',
+    watchedDate: b.watchedDate || '',
+    startedDate: b.startedDate || '',
+    finishedDate: b.finishedDate || '',
     addedBy: req.user,
     ratings: {},
     reviews: {},
@@ -134,6 +156,7 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   const b = req.body || {};
+  if (!datesValid(b)) return res.status(400).json({ error: 'Dates must be valid and use YYYY, YYYY-MM, or YYYY-MM-DD.' });
   const item = await getStorage().updateMovie(req.params.id, (movie) => {
     for (const k of ['title', 'year', 'genre', 'poster', 'overview']) {
       if (typeof b[k] === 'string') movie[k] = b[k].trim();
@@ -141,9 +164,10 @@ router.put('/:id', async (req, res) => {
     if (b.type) movie.type = b.type === 'show' ? 'show' : 'movie';
     if (b.status) {
       movie.status = b.status === 'watched' ? 'watched' : 'watchlist';
-      if (movie.status === 'watched' && !movie.watchedDate) movie.watchedDate = new Date().toISOString().slice(0, 10);
     }
-    if (typeof b.watchedDate === 'string') movie.watchedDate = b.watchedDate;
+    for (const key of ['watchedDate', 'startedDate', 'finishedDate']) {
+      if (typeof b[key] === 'string') movie[key] = b[key];
+    }
   });
   if (!item) return res.status(404).json({ error: 'Not found.' });
   res.json(item);

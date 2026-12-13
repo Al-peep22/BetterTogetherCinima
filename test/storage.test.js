@@ -7,6 +7,7 @@ const net = require('net');
 const { spawn, execFile } = require('child_process');
 const { promisify } = require('util');
 const { randomUUID } = require('crypto');
+const vm = require('vm');
 const { MongoClient } = require('mongodb');
 
 const root = path.join(__dirname, '..');
@@ -124,6 +125,54 @@ test('invalid configured MongoDB does not silently fall back to local files', as
     return true;
   });
   assert.equal(fs.existsSync(path.join(dir, 'movies.json')), false);
+});
+
+test('optional movie and show dates support partial dates, edits and legacy data', { timeout: 30000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'better-together-dates-'));
+  let server;
+  t.after(async () => { await stop(server); fs.rmSync(dir, { recursive: true, force: true }); });
+  server = await start(environment(dir));
+  const cookie = await login(server, 'First', 'first-password');
+  const post = (body) => request(server, '/api/movies', { cookie, method: 'POST', body });
+  const undated = await post({ title: 'Undated movie', status: 'watched' });
+  assert.equal(undated.body.watchedDate, '');
+  const movie = await post({ title: 'Dated movie', status: 'watched', watchedDate: '2022-02' });
+  assert.equal(movie.body.watchedDate, '2022-02');
+  const show = await post({ title: 'Show', type: 'show', status: 'watched', startedDate: '2020', finishedDate: '' });
+  assert.equal(show.body.startedDate, '2020');
+  assert.equal(show.body.finishedDate, '');
+  const url = `/api/movies/${show.body.id}`;
+  const updated = await request(server, url, { cookie, method: 'PUT', body: { finishedDate: '2024-02-29' } });
+  assert.equal(updated.body.startedDate, '2020');
+  assert.equal(updated.body.finishedDate, '2024-02-29');
+  const cleared = await request(server, url, { cookie, method: 'PUT', body: { finishedDate: '' } });
+  assert.equal(cleared.body.finishedDate, '');
+  for (const invalid of ['2023-02-29', '2020-13', '2020-04-31', '0000', '2020-2', 'today']) {
+    assert.equal((await post({ title: 'Invalid', status: 'watched', watchedDate: invalid })).status, 400);
+    assert.equal((await request(server, url, { cookie, method: 'PUT', body: { startedDate: invalid } })).status, 400);
+  }
+  const watchlist = await post({ title: 'Later', type: 'show', status: 'watchlist' });
+  const marked = await request(server, `/api/movies/${watchlist.body.id}`, { cookie, method: 'PUT', body: { status: 'watched' } });
+  assert.equal(marked.body.watchedDate, '');
+  assert.equal(marked.body.finishedDate, '');
+  const legacy = await post({ title: 'Legacy show', type: 'show', status: 'watched', watchedDate: '2021-08-03' });
+  const editedLegacy = await request(server, `/api/movies/${legacy.body.id}`, { cookie, method: 'PUT', body: { startedDate: '2021' } });
+  assert.equal(editedLegacy.body.watchedDate, '2021-08-03');
+  await stop(server);
+  server = await start(environment(dir));
+  const newCookie = await login(server, 'First', 'first-password');
+  const restored = (await request(server, '/api/movies', { cookie: newCookie })).body;
+  assert.equal(restored.find((item) => item.id === movie.body.id).watchedDate, '2022-02');
+  assert.equal(restored.find((item) => item.id === show.body.id).startedDate, '2020');
+});
+
+test('date formatting preserves year and month precision', () => {
+  const source = fs.readFileSync(path.join(root, 'public', 'js', 'main.js'), 'utf8');
+  const app = vm.runInNewContext(`${source}\nApp`);
+  assert.equal(app.formatDate('2020'), '2020');
+  assert.equal(app.formatDate('2020-02'), new Date(2020, 1, 1).toLocaleDateString(undefined, { year: 'numeric', month: 'long' }));
+  assert.equal(app.formatDate('2020-02-29'), new Date(2020, 1, 29).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }));
+  assert.equal(app.watchSummary({ type: 'show', startedDate: '2020', finishedDate: '' }), 'Started 2020 · Ongoing');
 });
 
 test('MongoDB imports, persists, edits and deletes all content and photos', { skip: !mongoUri, timeout: 60000 }, async (t) => {

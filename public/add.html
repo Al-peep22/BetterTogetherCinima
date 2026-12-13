@@ -44,7 +44,11 @@
       <div class="row">
         <div class="field"><label for="year">Year</label><input id="year" inputmode="numeric" maxlength="4" placeholder="2024"></div>
         <div class="field"><label for="genre">Genre(s)</label><input id="genre" placeholder="Romance, Comedy"></div>
-        <div class="field" id="dateField"><label for="date">Date watched</label><input id="date" type="date"></div>
+      </div>
+      <div id="dateFields">
+        <p class="meta">Dates are optional. Use a year, year and month, or full date (YYYY, YYYY-MM, or YYYY-MM-DD).</p>
+        <div class="row"><div id="movie-date-field"></div><div id="show-start-field"></div><div id="show-finish-field"></div></div>
+        <p class="meta" id="ongoing-help">Leave the finish date blank if the show is ongoing.</p>
       </div>
       <div class="field"><label for="poster">Poster image URL (optional)</label><input id="poster" type="url" placeholder="https://…"></div>
       <div class="field"><label for="overview">Notes / plot (optional)</label><textarea id="overview"></textarea></div>
@@ -56,10 +60,24 @@
     (async () => {
       await App.init('add');
       const $ = (id) => document.getElementById(id);
-      $('date').value = App.today();
       const radio = (n) => document.querySelector(`input[name=${n}]:checked`).value;
-
-      document.querySelectorAll('input[name=status]').forEach((r) => r.onchange = () => { $('dateField').hidden = radio('status') !== 'watched'; });
+      $('movie-date-field').innerHTML = App.partialDateField('date', 'Date watched (optional)');
+      $('show-start-field').innerHTML = App.partialDateField('started-date', 'Started (optional)');
+      $('show-finish-field').innerHTML = App.partialDateField('finished-date', 'Finished (optional)');
+      const updateDates = () => {
+        const watched = radio('status') === 'watched';
+        const show = radio('type') === 'show';
+        $('dateFields').hidden = !watched;
+        $('movie-date-field').hidden = show;
+        $('show-start-field').hidden = !show;
+        $('show-finish-field').hidden = !show;
+        $('ongoing-help').hidden = !show;
+        $('date').disabled = !watched || show;
+        $('started-date').disabled = !watched || !show;
+        $('finished-date').disabled = !watched || !show;
+      };
+      document.querySelectorAll('input[name=status], input[name=type]').forEach((r) => { r.onchange = updateDates; });
+      updateDates();
 
       let items = [];
       let lookupVersion = 0;
@@ -107,6 +125,7 @@
           $('poster').value = m.poster;
           $('overview').value = m.overview;
           document.querySelector(`input[name=type][value=${m.type}]`).checked = true;
+          updateDates();
           $('lookup-status').textContent = 'Details filled in. Review or edit them before adding.';
           $('form').scrollIntoView({ behavior: 'smooth' });
         } catch (err) {
@@ -117,14 +136,19 @@
       $('form').onsubmit = async (e) => {
         e.preventDefault();
         try {
+          const type = radio('type');
+          const watched = radio('status') === 'watched';
           await App.api('/api/movies', 'POST', {
             title: $('title').value, type: radio('type'), status: radio('status'), year: $('year').value,
-            genre: $('genre').value, poster: $('poster').value, overview: $('overview').value, watchedDate: $('date').value,
+            genre: $('genre').value, poster: $('poster').value, overview: $('overview').value,
+            watchedDate: watched && type === 'movie' ? $('date').value : '',
+            startedDate: watched && type === 'show' ? $('started-date').value : '',
+            finishedDate: watched && type === 'show' ? $('finished-date').value : '',
           });
           App.toast('Added ♥');
           const status = radio('status');
           $('form').reset();
-          $('date').value = App.today();
+          updateDates();
           setTimeout(() => { location.href = `/movies.html?status=${status}`; }, 700);
         } catch (err) { App.toast(err.message); }
       };

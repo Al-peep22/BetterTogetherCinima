@@ -29,8 +29,31 @@ const App = {
 
   formatDate(iso) {
     if (!iso) return '';
-    const [y, m, d] = iso.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+    if (!/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(iso)) return '';
+    const parts = iso.split('-').map(Number);
+    if (parts.length === 1) return String(iso);
+    const date = new Date(2000, parts[1] - 1, parts[2] || 1);
+    date.setFullYear(parts[0]);
+    return date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', ...(parts.length === 3 ? { day: 'numeric' } : {}) });
+  },
+
+  watchDate(movie) {
+    return movie.type === 'show' ? (movie.finishedDate || movie.startedDate || movie.watchedDate || '') : (movie.watchedDate || '');
+  },
+
+  watchSummary(movie) {
+    if (movie.type !== 'show') return App.formatDate(movie.watchedDate);
+    return [
+      movie.watchedDate ? `Watched ${App.formatDate(movie.watchedDate)}` : '',
+      movie.startedDate ? `Started ${App.formatDate(movie.startedDate)}` : '',
+      movie.finishedDate ? `Finished ${App.formatDate(movie.finishedDate)}` : 'Ongoing',
+    ].filter(Boolean).join(' · ');
+  },
+
+  partialDateField(id, label, value = '') {
+    return `<div class="field"><label for="${App.esc(id)}">${App.esc(label)}</label>
+      <input id="${App.esc(id)}" value="${App.esc(value)}" placeholder="YYYY, YYYY-MM, or YYYY-MM-DD"
+        pattern="[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?" maxlength="10" title="Use YYYY, YYYY-MM, or YYYY-MM-DD"></div>`;
   },
 
   today() {
