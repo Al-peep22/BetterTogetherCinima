@@ -29,4 +29,4 @@ app.use((err, req, res, next) => {
 });
 
 const port = process.env.PORT || 3000;
-app.listen(port, () => console.log(`Our Movie Nights running at http://localhost:${port}`));
+app.listen(port, () => console.log(`Better Together running at http://localhost:${port}`));

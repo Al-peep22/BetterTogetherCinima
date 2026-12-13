@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Add More · Our Movie Nights</title>
+  <title>Add More · Better Together</title>
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
@@ -12,15 +12,26 @@
     <h1 class="page-title">Add More</h1>
     <p class="sub">Something we watched, or something we want to.</p>
 
-    <div class="hint"><b>Two steps:</b> fill in the title and details, then press <b>Add to our list</b>. Choose <b>Watched</b> to rate it right away, or <b>Want to watch</b> to save it for later.</div>
+    <div class="hint">Search for a title to fill in its details, or enter them yourself below. You can edit everything before adding it.</div>
 
-    <div class="panel" id="lookup" hidden>
-      <label for="tq">Find a title (powered by TMDB)</label>
-      <div class="searchbar"><input id="tq" type="search" placeholder="Search movies and shows…" autocomplete="off"></div>
+    <section class="panel" aria-labelledby="lookup-heading">
+      <h2 id="lookup-heading">Find a movie or show</h2>
+      <p class="meta">Search by title and, optionally, year. Selecting a result replaces the title, type, year, genre, poster, and plot below.</p>
+      <p class="meta" id="lookup-status" role="status" aria-live="polite">Checking whether search is available…</p>
+      <form id="lookup-form" hidden>
+        <div class="lookup-fields">
+          <div class="field"><label for="tq">Title</label><input id="tq" type="search" placeholder="Movie or show title" autocomplete="off" required></div>
+          <div class="field"><label for="search-year">Year (optional)</label><input id="search-year" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="2024"></div>
+          <button class="btn" type="submit">Search</button>
+        </div>
+      </form>
       <div class="results" id="results"></div>
-    </div>
+      <p class="meta lookup-credit">Movie and show data provided by OMDb.</p>
+    </section>
 
     <form class="panel" id="form" style="margin-top:20px">
+      <h2>Movie or show details</h2>
+      <p class="meta" style="margin-bottom:16px">Enter details manually or edit a search result here.</p>
       <div class="row">
         <div class="field" style="grid-column:1/-1"><label for="title">Title *</label><input id="title" required></div>
       </div>
@@ -50,28 +61,57 @@
 
       document.querySelectorAll('input[name=status]').forEach((r) => r.onchange = () => { $('dateField').hidden = radio('status') !== 'watched'; });
 
-      const { enabled } = await App.api('/api/movies/tmdb/status');
-      $('lookup').hidden = !enabled;
-
-      let timer;
-      $('tq').oninput = () => {
-        clearTimeout(timer);
-        timer = setTimeout(async () => {
-          const q = $('tq').value.trim();
-          if (!q) { $('results').innerHTML = ''; return; }
-          try {
-            const items = await App.api('/api/movies/tmdb/search?q=' + encodeURIComponent(q));
-            $('results').innerHTML = items.map((m, i) => `<div class="result" data-i="${i}"><div class="poster">${App.posterHtml(m)}</div><div class="t"><b>${App.esc(m.title)}</b><br>${App.esc(m.year)} · ${m.type}</div></div>`).join('') || '<div class="meta">No results.</div>';
-            $('results').onclick = (e) => {
-              const el = e.target.closest('.result');
-              if (!el) return;
-              const m = items[el.dataset.i];
-              $('title').value = m.title; $('year').value = m.year; $('poster').value = m.poster; $('overview').value = m.overview;
-              document.querySelector(`input[name=type][value=${m.type}]`).checked = true;
-              $('form').scrollIntoView({ behavior: 'smooth' });
-            };
-          } catch (e) { App.toast(e.message); }
-        }, 350);
+      let items = [];
+      let lookupVersion = 0;
+      const clearResults = () => {
+        lookupVersion++;
+        items = [];
+        $('results').innerHTML = '';
+        $('lookup-status').textContent = 'Enter a title and optional year, then search.';
+      };
+      $('tq').oninput = clearResults;
+      $('search-year').oninput = clearResults;
+      $('lookup-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const q = $('tq').value.trim();
+        if (!q) { $('lookup-status').textContent = 'Enter a title to search.'; return; }
+        const version = ++lookupVersion;
+        const params = new URLSearchParams({ q });
+        const year = $('search-year').value.trim();
+        if (year) params.set('year', year);
+        items = [];
+        $('results').innerHTML = '';
+        $('lookup-status').textContent = 'Searching OMDb…';
+        try {
+          const found = await App.api('/api/movies/omdb/search?' + params);
+          if (version !== lookupVersion) return;
+          items = found;
+          $('results').innerHTML = items.map((m, i) => `<button type="button" class="result" data-i="${i}"><span class="poster">${App.posterHtml(m)}</span><span class="t"><b>${App.esc(m.title)}</b><br>${App.esc(m.year || 'Year unknown')} · ${m.type === 'show' ? 'Show' : 'Movie'}</span></button>`).join('');
+          $('lookup-status').textContent = items.length ? 'Choose a result to fill in the details below.' : 'No results found. Try another title or year, or enter the details manually.';
+        } catch (err) {
+          if (version === lookupVersion) $('lookup-status').textContent = err.message;
+        }
+      };
+      $('results').onclick = async (e) => {
+        const result = e.target.closest('.result');
+        if (!result) return;
+        const selected = items[Number(result.dataset.i)];
+        const version = ++lookupVersion;
+        $('lookup-status').textContent = 'Loading title details…';
+        try {
+          const m = await App.api(`/api/movies/omdb/details/${encodeURIComponent(selected.id)}`);
+          if (version !== lookupVersion) return;
+          $('title').value = m.title;
+          $('year').value = m.year;
+          $('genre').value = m.genre;
+          $('poster').value = m.poster;
+          $('overview').value = m.overview;
+          document.querySelector(`input[name=type][value=${m.type}]`).checked = true;
+          $('lookup-status').textContent = 'Details filled in. Review or edit them before adding.';
+          $('form').scrollIntoView({ behavior: 'smooth' });
+        } catch (err) {
+          if (version === lookupVersion) $('lookup-status').textContent = err.message;
+        }
       };
 
       $('form').onsubmit = async (e) => {
@@ -88,6 +128,15 @@
           setTimeout(() => { location.href = `/movies.html?status=${status}`; }, 700);
         } catch (err) { App.toast(err.message); }
       };
+      try {
+        const { enabled } = await App.api('/api/movies/omdb/status');
+        $('lookup-form').hidden = !enabled;
+        $('lookup-status').textContent = enabled
+          ? 'Enter a title and optional year, then search.'
+          : 'Automatic search needs an OMDb API key. Add OMDB_API_KEY to your environment settings, or enter details manually below.';
+      } catch (err) {
+        $('lookup-status').textContent = `Could not check search availability: ${err.message} You can still enter details manually below.`;
+      }
     })();
   </script>
 </body>

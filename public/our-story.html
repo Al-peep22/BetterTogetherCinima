@@ -3,37 +3,70 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Our Story · Our Movie Nights</title>
+  <title>Our Story · Better Together</title>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/our-story.css">
 </head>
-<body>
+<body class="story-page">
   <nav id="nav"></nav>
-  <main class="container">
-    <section class="story-hero">
-      <h1 class="page-title">Our Story</h1>
-      <p class="sub" style="margin-bottom:0">Every moment, every note, every memory.</p>
-      <div class="together" id="together"></div>
-      <div class="toolbar">
-        <button class="btn" data-add="events">+ Add a moment</button>
-        <button class="btn" data-add="notes">+ Write a note or letter</button>
-        <button class="btn" data-add="photos">+ Add a photo</button>
+  <main class="container story-container">
+    <header class="story-header">
+      <div>
+        <p class="eyebrow">A LITTLE BOOK OF US</p>
+        <h1>Our Story</h1>
+        <p>All the little moments that make us, us.</p>
+        <div class="together" id="together"></div>
       </div>
+      <button class="btn" id="add-memory">+ Add memories</button>
+    </header>
+
+    <section class="scrapbook" aria-label="Our favorite memories">
+      <div class="scrapbook-top"><span>THE BEST OF US</span><span>♥ &nbsp; OUR LITTLE STORY</span></div>
+      <div class="scrapbook-grid">
+        <div class="scrap-slot" id="scrap-0"></div>
+        <div class="scrap-slot" id="scrap-1"></div>
+        <div class="scrap-slot" id="scrap-2"></div>
+        <blockquote class="scrap-quote">
+          <span class="quote-heart">♥</span>
+          <p>Nothing Beats The Love I Feel For You &lt;3</p>
+          <small>always &amp; forever</small>
+        </blockquote>
+        <div class="scrap-slot" id="scrap-3"></div>
+        <div class="scrap-slot" id="scrap-4"></div>
+        <div class="scrap-slot" id="scrap-5"></div>
+      </div>
+      <div class="scrapbook-bottom">A collection of moments, made with love <span>✦</span></div>
     </section>
 
-    <nav class="jump" aria-label="Jump to section"><a href="#timeline-h">⏳ Timeline</a><a href="#notes-h">✉ Notes &amp; Letters</a><a href="#photos-h">📷 Photos</a></nav>
+    <nav class="jump" aria-label="Jump to section"><a href="#timeline-h">Timeline</a><a href="#notes-h">The note jar</a><a href="#photos-h">Our photos</a></nav>
 
-    <div class="section-title" id="timeline-h"><h2>Our Timeline</h2></div>
-    <div class="timeline" id="timeline"></div>
+    <section aria-labelledby="timeline-h">
+      <div class="section-title"><div><p class="eyebrow">OUR STORY SO FAR</p><h2 id="timeline-h">A timeline of us</h2></div><button class="text-btn" data-add="events">+ Add a moment</button></div>
+      <p class="section-intro">The big days, the little days, and everything in between.</p>
+      <div class="timeline" id="timeline"></div>
+    </section>
 
-    <div class="section-title" id="notes-h"><h2>Love Notes &amp; Letters</h2><span class="meta">Tap a note to read it</span></div>
+    <section class="jar-section" aria-labelledby="notes-h">
+      <div class="jar-art" aria-hidden="true"><div class="jar-lid"></div><div class="jar-glass"><span>♥</span><i>sweet<br>notes</i></div></div>
+      <div class="jar-content">
+        <p class="eyebrow">A LITTLE LOVE, JUST FOR YOU</p>
+        <h2 id="notes-h">Our jar of notes</h2>
+        <p>Pick a little note whenever you need a smile, then leave some love for next time.</p>
+        <div class="jar-actions"><button class="btn" id="draw-note">Pull a note</button><button class="btn ghost" data-add="notes">+ Add a note</button></div>
+        <p class="jar-hint" id="jar-count" aria-live="polite"></p>
+      </div>
+    </section>
+    <div class="section-title"><h2>Notes &amp; letters</h2><span class="meta">Our keepsakes</span></div>
     <div class="notes" id="notes"></div>
 
-    <div class="section-title" id="photos-h"><h2>Us</h2><a href="#" id="shuffle">Shuffle ↻</a></div>
-    <div class="gallery" id="gallery"></div>
+    <section aria-labelledby="photos-h">
+      <div class="section-title"><div><p class="eyebrow">LITTLE PIECES OF US</p><h2 id="photos-h">Our photo collection</h2></div><button class="text-btn" id="shuffle">Shuffle ↻</button></div>
+      <p class="section-intro">Every picture has a story worth keeping.</p>
+      <div class="gallery" id="gallery"></div>
+    </section>
   </main>
 
-  <div class="modal-bg" id="modal"><div class="modal" id="box"></div></div>
+  <div class="modal-bg" id="modal"><div class="modal" id="box" role="dialog" aria-modal="true" aria-label="Our story"></div></div>
   <script src="/js/main.js"></script>
   <script src="/js/our-story.js"></script>
 </body>

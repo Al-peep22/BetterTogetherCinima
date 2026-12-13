@@ -9,30 +9,82 @@ const save = (list) => fs.writeFileSync(FILE, JSON.stringify(list, null, 2));
 
 router.use(requireAuth);
 
-// --- TMDB lookup (optional, needs TMDB_API_KEY) ---
-router.get('/tmdb/status', (req, res) => res.json({ enabled: !!process.env.TMDB_API_KEY }));
+// --- OMDb lookup (optional, needs OMDB_API_KEY) ---
+router.get('/omdb/status', (req, res) => res.json({ enabled: !!process.env.OMDB_API_KEY }));
 
-router.get('/tmdb/search', async (req, res) => {
-  const key = process.env.TMDB_API_KEY;
-  if (!key) return res.status(400).json({ error: 'TMDB_API_KEY is not set.' });
+async function omdbRequest(params) {
+  const url = new URL('https://www.omdbapi.com/');
+  url.searchParams.set('apikey', process.env.OMDB_API_KEY);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  const response = await fetch(url);
+  if (!response.ok) {
+    const error = new Error(response.status === 401
+      ? 'OMDb rejected the API key. Check OMDB_API_KEY.'
+      : `OMDb returned an error (${response.status}).`);
+    error.status = 502;
+    throw error;
+  }
+  const data = await response.json();
+  if (data.Response === 'False' && data.Error !== 'Movie not found!') {
+    let message = 'OMDb could not complete the request. Please try again.';
+    if (/invalid api key|no api key|not activated/i.test(data.Error || '')) message = 'OMDb rejected the API key. Check OMDB_API_KEY.';
+    else if (/request limit/i.test(data.Error || '')) message = 'The OMDb request limit was reached. Please try again later.';
+    else if (/too many results/i.test(data.Error || '')) message = 'Too many results. Try a more specific title or year.';
+    const error = new Error(message);
+    error.status = 502;
+    throw error;
+  }
+  if (data.Response !== 'True' && data.Response !== 'False') throw new Error('Invalid OMDb response.');
+  return data;
+}
+
+function omdbItem(item) {
+  const value = (text) => typeof text === 'string' && text !== 'N/A' ? text : '';
+  return {
+    id: item.imdbID,
+    title: value(item.Title),
+    type: item.Type === 'series' ? 'show' : 'movie',
+    year: (value(item.Year).match(/^\d{4}/) || [''])[0],
+    poster: value(item.Poster),
+    overview: value(item.Plot),
+    genre: value(item.Genre),
+  };
+}
+
+router.get('/omdb/search', async (req, res) => {
+  if (!process.env.OMDB_API_KEY) return res.status(400).json({ error: 'OMDB_API_KEY is not set.' });
   const q = String(req.query.q || '').trim();
+  const year = String(req.query.year || '').trim();
+  if (year && !/^\d{4}$/.test(year)) return res.status(400).json({ error: 'Year must be four digits.' });
   if (!q) return res.json([]);
   try {
-    const r = await fetch(`https://api.themoviedb.org/3/search/multi?api_key=${encodeURIComponent(key)}&query=${encodeURIComponent(q)}`);
-    const data = await r.json();
-    const results = (data.results || [])
-      .filter((x) => x.media_type === 'movie' || x.media_type === 'tv')
-      .slice(0, 12)
-      .map((x) => ({
-        title: x.title || x.name,
-        type: x.media_type === 'tv' ? 'show' : 'movie',
-        year: (x.release_date || x.first_air_date || '').slice(0, 4),
-        poster: x.poster_path ? `https://image.tmdb.org/t/p/w342${x.poster_path}` : '',
-        overview: x.overview || '',
-      }));
+    const data = await omdbRequest({ s: q, ...(year ? { y: year } : {}) });
+    if (data.Response === 'False') return res.json([]);
+    if (!Array.isArray(data.Search)) throw new Error('Invalid OMDb search response.');
+    const results = data.Search
+      .filter((item) => ['movie', 'series'].includes(item.Type) && /^tt\d{7,}$/.test(item.imdbID || ''))
+      .map(omdbItem)
+      .filter((item) => item.title);
     res.json(results);
-  } catch {
-    res.status(502).json({ error: 'Could not reach TMDB.' });
+  } catch (err) {
+    console.error('OMDb search failed:', err.status ? err.message : 'Network or invalid response.');
+    res.status(502).json({ error: err.status ? err.message : 'Could not get results from OMDb. Please try again.' });
+  }
+});
+
+router.get('/omdb/details/:id', async (req, res) => {
+  if (!process.env.OMDB_API_KEY) return res.status(400).json({ error: 'OMDB_API_KEY is not set.' });
+  const { id } = req.params;
+  if (!/^tt\d{7,}$/.test(id)) return res.status(400).json({ error: 'Invalid IMDb ID.' });
+  try {
+    const item = await omdbRequest({ i: id, plot: 'full' });
+    if (item.Response === 'False') return res.status(404).json({ error: 'Title not found in OMDb.' });
+    if (!['movie', 'series'].includes(item.Type) || !item.Title || item.Title === 'N/A') throw new Error('Invalid OMDb details response.');
+    const result = omdbItem(item);
+    res.json(result);
+  } catch (err) {
+    console.error('OMDb details failed:', err.status ? err.message : 'Network or invalid response.');
+    res.status(502).json({ error: err.status ? err.message : 'Could not get details from OMDb. Please try again.' });
   }
 });
 

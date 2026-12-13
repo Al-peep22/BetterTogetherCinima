@@ -80,7 +80,7 @@ const App = {
     addEventListener('scroll', () => document.getElementById('toTop').classList.toggle('show', scrollY > 500), { passive: true });
     document.getElementById('nav').outerHTML = `
       <nav class="nav" id="nav" aria-label="Main"><div class="nav-inner">
-        <a class="brand" href="/index.html">♥ Our Movie Nights</a>
+        <a class="brand" href="/index.html">♥ Better Together</a>
         <button class="nav-toggle" aria-label="Menu">☰</button>
         <div class="nav-links">${links.map(([k, h, i, l]) => `<a href="${h}" class="${k === page ? 'active' : ''}" ${k === page ? 'aria-current="page"' : ''}><span class="ico" aria-hidden="true">${i}</span>${l}</a>`).join('')}</div>
         <div class="nav-user"><span>${App.esc(App.user)}</span><button class="btn ghost small" id="logout">Sign out</button></div>

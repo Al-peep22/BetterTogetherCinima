@@ -1,4 +1,4 @@
-# Our Movie Nights
+# Better Together
 
 ## Deploy to Render
 
@@ -7,6 +7,10 @@
 3. Enter values for `USER1_NAME`, `USER1_PASS`, `USER2_NAME`, and `USER2_PASS` when prompted. These are private environment variables; use strong, unique passwords.
 4. Wait for the service to finish deploying, then open its `onrender.com` URL.
 
-The Blueprint provisions a persistent disk at `/var/data` for the movie list, story entries, and uploaded photos. Persistent disks require a paid Render web service. The initial movie list is copied to the disk the first time the app starts. Optional TMDB search can be enabled by adding `TMDB_API_KEY` in the service's **Environment** settings.
+The Blueprint provisions a persistent disk at `/var/data` for the movie list, story entries, and uploaded photos. Persistent disks require a paid Render web service. The initial movie list is copied to the disk the first time the app starts.
+
+## Movie and show lookup
+
+The Add More page supports manual entry. To enable automatic title and year search, get an OMDb API key from [OMDb](https://www.omdbapi.com/apikey.aspx) and set `OMDB_API_KEY` in Render's **Environment** settings, or in your local `.env`. Search, choose a result, and review or edit the filled-in details before saving. Search needs an internet connection.
 
 For local development, create a `.env` file with your settings and run `npm start`.
