@@ -12,7 +12,7 @@
     <h1 class="page-title">Our List</h1>
     <p class="sub">Everything we've watched, and what's waiting for us.</p>
 
-    <div class="hint"><b>How to use:</b> type in the search box, pick a tab, then narrow down with the filters. Tap a poster or <b>Rate it</b> to add your score.</div>
+    <div class="hint"><b>How to use:</b> search or use the filters, then select a movie or show to see its details, rate it, or make changes.</div>
     <div class="filter-bar">
     <div class="searchbar"><input id="q" type="search" aria-label="Search" placeholder="Search title, genre, year, plot or review…" autocomplete="off"></div>
     <div class="tabs" id="tabs">
@@ -32,7 +32,7 @@
     <div class="grid" id="grid"></div>
   </main>
 
-  <div class="modal-bg" id="rateModal"><div class="modal" id="rateBox"></div></div>
+  <div class="modal-bg" id="rateModal"><div class="modal movie-modal" id="rateBox" role="dialog" aria-modal="true" aria-labelledby="movie-dialog-title" tabindex="-1"></div></div>
   <script src="/js/main.js"></script>
   <script src="/js/movies.js"></script>
 </body>

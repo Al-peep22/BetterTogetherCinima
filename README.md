@@ -13,4 +13,6 @@ The Blueprint provisions a persistent disk at `/var/data` for the movie list, st
 
 The Add More page supports manual entry. To enable automatic title and year search, get an OMDb API key from [OMDb](https://www.omdbapi.com/apikey.aspx) and set `OMDB_API_KEY` to the key in Render's **Environment** settings, or in your local `.env` (for example, `OMDB_API_KEY=your_key_here`). An OMDb example URL containing `apikey` also works; the example's movie ID is ignored. Restart the app after changing its environment. Search, choose a result, and review or edit the filled-in details before saving. Search needs an internet connection.
 
+On Our List, select a movie or show to view its details, add a star rating and thoughts, edit it, or delete it. In the edit form, Enter saves and Shift+Enter adds a new line in the plot.
+
 For local development, create a `.env` file with your settings and run `npm start`.
