@@ -112,3 +112,45 @@ test('lookup without a configured key reports that it is unavailable', async () 
     process.env.OMDB_API_KEY = key;
   }
 });
+
+test('example URL supplies only its API key, not its example title or ID', async () => {
+  const key = process.env.OMDB_API_KEY;
+  process.env.OMDB_API_KEY = 'https://www.omdbapi.com/?i=tt1234567&apikey=example-key&t=old-title';
+  let url;
+  global.fetch = async (input) => {
+    url = new URL(input);
+    return { ok: true, json: async () => ({ Response: 'True', Search: [
+      { imdbID: 'tt0100669', Title: 'Spiderman', Type: 'movie', Year: '1990', Poster: 'N/A' },
+    ] }) };
+  };
+  try {
+    const status = await request('/api/movies/omdb/status');
+    assert.deepEqual(status.body, { enabled: true });
+    const result = await request('/api/movies/omdb/search?q=Spiderman&year=1990');
+    assert.equal(result.status, 200);
+    assert.equal(result.body[0].title, 'Spiderman');
+    assert.equal(url.searchParams.get('apikey'), 'example-key');
+    assert.equal(url.searchParams.get('s'), 'Spiderman');
+    assert.equal(url.searchParams.get('y'), '1990');
+    assert.equal(url.searchParams.has('i'), false);
+    assert.equal(url.searchParams.has('t'), false);
+  } finally {
+    process.env.OMDB_API_KEY = key;
+  }
+});
+
+test('invalid configured URLs are reported without exposing their contents', async () => {
+  const key = process.env.OMDB_API_KEY;
+  process.env.OMDB_API_KEY = 'https://example.com/?apikey=private-value';
+  try {
+    const status = await request('/api/movies/omdb/status');
+    assert.equal(status.body.enabled, false);
+    assert.match(status.body.error, /OMDB_API_KEY/);
+    assert.doesNotMatch(status.body.error, /private-value/);
+    const result = await request('/api/movies/omdb/search?q=example');
+    assert.equal(result.status, 400);
+    assert.doesNotMatch(result.body.error, /private-value/);
+  } finally {
+    process.env.OMDB_API_KEY = key;
+  }
+});

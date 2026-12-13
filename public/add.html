@@ -129,11 +129,11 @@
         } catch (err) { App.toast(err.message); }
       };
       try {
-        const { enabled } = await App.api('/api/movies/omdb/status');
+        const { enabled, error } = await App.api('/api/movies/omdb/status');
         $('lookup-form').hidden = !enabled;
         $('lookup-status').textContent = enabled
           ? 'Enter a title and optional year, then search.'
-          : 'Automatic search needs an OMDb API key. Add OMDB_API_KEY to your environment settings, or enter details manually below.';
+          : error || 'Automatic search needs an OMDb API key. Add OMDB_API_KEY to your environment settings, or enter details manually below.';
       } catch (err) {
         $('lookup-status').textContent = `Could not check search availability: ${err.message} You can still enter details manually below.`;
       }

@@ -10,11 +10,32 @@ const save = (list) => fs.writeFileSync(FILE, JSON.stringify(list, null, 2));
 router.use(requireAuth);
 
 // --- OMDb lookup (optional, needs OMDB_API_KEY) ---
-router.get('/omdb/status', (req, res) => res.json({ enabled: !!process.env.OMDB_API_KEY }));
+function omdbKey() {
+  const configured = (process.env.OMDB_API_KEY || '').trim();
+  if (!/^https?:\/\//i.test(configured)) return configured;
+  try {
+    const url = new URL(configured);
+    const key = url.searchParams.get('apikey');
+    if (['www.omdbapi.com', 'omdbapi.com'].includes(url.hostname.toLowerCase()) && key && key.trim()) return key.trim();
+  } catch {
+    // Report a configuration error without exposing the supplied value.
+  }
+  const error = new Error('OMDB_API_KEY must be an API key or an OMDb URL containing an apikey parameter.');
+  error.status = 400;
+  throw error;
+}
+
+router.get('/omdb/status', (req, res) => {
+  try {
+    res.json({ enabled: !!omdbKey() });
+  } catch (err) {
+    res.json({ enabled: false, error: err.message });
+  }
+});
 
 async function omdbRequest(params) {
   const url = new URL('https://www.omdbapi.com/');
-  url.searchParams.set('apikey', process.env.OMDB_API_KEY);
+  url.searchParams.set('apikey', omdbKey());
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   const response = await fetch(url);
   if (!response.ok) {
@@ -52,7 +73,7 @@ function omdbItem(item) {
 }
 
 router.get('/omdb/search', async (req, res) => {
-  if (!process.env.OMDB_API_KEY) return res.status(400).json({ error: 'OMDB_API_KEY is not set.' });
+  if (!process.env.OMDB_API_KEY || !process.env.OMDB_API_KEY.trim()) return res.status(400).json({ error: 'OMDB_API_KEY is not set.' });
   const q = String(req.query.q || '').trim();
   const year = String(req.query.year || '').trim();
   if (year && !/^\d{4}$/.test(year)) return res.status(400).json({ error: 'Year must be four digits.' });
@@ -68,12 +89,12 @@ router.get('/omdb/search', async (req, res) => {
     res.json(results);
   } catch (err) {
     console.error('OMDb search failed:', err.status ? err.message : 'Network or invalid response.');
-    res.status(502).json({ error: err.status ? err.message : 'Could not get results from OMDb. Please try again.' });
+    res.status(err.status || 502).json({ error: err.status ? err.message : 'Could not get results from OMDb. Please try again.' });
   }
 });
 
 router.get('/omdb/details/:id', async (req, res) => {
-  if (!process.env.OMDB_API_KEY) return res.status(400).json({ error: 'OMDB_API_KEY is not set.' });
+  if (!process.env.OMDB_API_KEY || !process.env.OMDB_API_KEY.trim()) return res.status(400).json({ error: 'OMDB_API_KEY is not set.' });
   const { id } = req.params;
   if (!/^tt\d{7,}$/.test(id)) return res.status(400).json({ error: 'Invalid IMDb ID.' });
   try {
@@ -84,7 +105,7 @@ router.get('/omdb/details/:id', async (req, res) => {
     res.json(result);
   } catch (err) {
     console.error('OMDb details failed:', err.status ? err.message : 'Network or invalid response.');
-    res.status(502).json({ error: err.status ? err.message : 'Could not get details from OMDb. Please try again.' });
+    res.status(err.status || 502).json({ error: err.status ? err.message : 'Could not get details from OMDb. Please try again.' });
   }
 });
 
