@@ -1,0 +1,202 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const net = require('net');
+const { spawn, execFile } = require('child_process');
+const { promisify } = require('util');
+const { randomUUID } = require('crypto');
+const { MongoClient } = require('mongodb');
+
+const root = path.join(__dirname, '..');
+const execFileAsync = promisify(execFile);
+const mongoUri = process.env.TEST_MONGODB_URI;
+
+async function port() {
+  const server = net.createServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const result = server.address().port;
+  await new Promise((resolve) => server.close(resolve));
+  return result;
+}
+
+function environment(dataDir, uri = '', db = '') {
+  return {
+    ...process.env, DATA_DIR: dataDir, MONGODB_URI: uri, MONGODB_DB: db,
+    USER1_NAME: 'First', USER1_PASS: 'first-password',
+    USER2_NAME: 'Second', USER2_PASS: 'second-password',
+  };
+}
+
+async function start(env) {
+  const number = await port();
+  const child = spawn(process.execPath, ['server.js'], { cwd: root, env: { ...env, PORT: String(number) }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let output = '';
+  child.stdout.on('data', (data) => { output += data; });
+  child.stderr.on('data', (data) => { output += data; });
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Server did not start.')), 20000);
+      child.once('exit', () => { clearTimeout(timer); reject(new Error(`Server exited before starting: ${output}`)); });
+      child.stdout.on('data', () => {
+        if (output.includes('Better Together running')) { clearTimeout(timer); resolve(); }
+      });
+    });
+  } catch (error) {
+    child.kill();
+    throw error;
+  }
+  return { child, url: `http://127.0.0.1:${number}` };
+}
+
+async function stop(server) {
+  if (!server || server.child.exitCode !== null || server.child.signalCode !== null) return;
+  await new Promise((resolve) => { server.child.once('exit', resolve); server.child.kill(); });
+}
+
+async function request(server, route, { cookie, method = 'GET', body } = {}) {
+  const response = await fetch(server.url + route, {
+    method,
+    headers: { ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const type = response.headers.get('content-type') || '';
+  return {
+    status: response.status,
+    cookie: response.headers.get('set-cookie')?.split(';')[0],
+    body: type.includes('application/json') ? await response.json() : Buffer.from(await response.arrayBuffer()),
+  };
+}
+
+async function login(server, name, password) {
+  const result = await request(server, '/api/auth/login', { method: 'POST', body: { name, password } });
+  assert.equal(result.status, 200);
+  return result.cookie;
+}
+
+async function populate(server) {
+  const cookie = await login(server, 'First', 'first-password');
+  const movie = await request(server, '/api/movies', { cookie, method: 'POST', body: { title: 'Test movie', status: 'watched' } });
+  assert.equal(movie.status, 201);
+  const rating = await request(server, `/api/movies/${movie.body.id}/rating`, { cookie, method: 'PUT', body: { score: 8.5, review: 'A favorite' } });
+  assert.equal(rating.status, 200);
+  const photo = await request(server, '/api/story/photos', { cookie, method: 'POST', body: {
+    date: '2025-01-02', caption: 'Memory', image: 'data:image/png;base64,aGVsbG8=',
+  } });
+  assert.equal(photo.status, 201);
+  const note = await request(server, '/api/story/notes', { cookie, method: 'POST', body: { date: '2025-01-03', text: 'Sweet note' } });
+  assert.equal(note.status, 201);
+  const event = await request(server, '/api/story/events', { cookie, method: 'POST', body: { date: '2025-01-04', title: 'Day out', image: 'data:image/jpeg;base64,d29ybGQ=' } });
+  assert.equal(event.status, 201);
+  return { cookie, movie: movie.body, photo: photo.body, note: note.body, event: event.body };
+}
+
+test('local file mode retains movies, story entries and private photos across restarts', { timeout: 30000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'better-together-files-'));
+  let server;
+  t.after(async () => { await stop(server); fs.rmSync(dir, { recursive: true, force: true }); });
+  const env = environment(dir);
+  server = await start(env);
+  const original = await populate(server);
+  assert.equal((await request(server, original.photo.image)).status, 401);
+  await stop(server);
+  server = await start(env);
+  const cookie = await login(server, 'First', 'first-password');
+  const movies = await request(server, '/api/movies', { cookie });
+  assert.equal(movies.body[0].reviews.First, 'A favorite');
+  const story = await request(server, '/api/story', { cookie });
+  assert.equal(story.body.notes[0].text, 'Sweet note');
+  assert.equal(story.body.events[0].title, 'Day out');
+  assert.deepEqual((await request(server, original.photo.image, { cookie })).body, Buffer.from('hello'));
+  assert.equal((await request(server, `/api/story/photos/${original.photo.id}`, { cookie, method: 'DELETE' })).status, 200);
+  assert.equal((await request(server, original.photo.image, { cookie })).status, 404);
+});
+
+test('invalid configured MongoDB does not silently fall back to local files', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'better-together-invalid-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  await assert.rejects(execFileAsync(process.execPath, ['server.js'], {
+    cwd: root, env: environment(dir, 'invalid-secret-value', 'test'),
+  }), (error) => {
+    assert.match(error.stderr, /Storage initialization failed/);
+    assert.doesNotMatch(error.stderr, /invalid-secret-value/);
+    return true;
+  });
+  assert.equal(fs.existsSync(path.join(dir, 'movies.json')), false);
+});
+
+test('MongoDB imports, persists, edits and deletes all content and photos', { skip: !mongoUri, timeout: 60000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'better-together-mongo-'));
+  const dbName = `better_together_test_${randomUUID().replace(/-/g, '')}`;
+  const client = new MongoClient(mongoUri, { promoteBuffers: true });
+  let server;
+  t.after(async () => {
+    await stop(server);
+    if (client.topology) await client.db(dbName).dropDatabase();
+    await client.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const localEnv = environment(dir);
+  server = await start(localEnv);
+  const original = await populate(server);
+  await stop(server);
+  const mongoEnv = environment(dir, mongoUri, dbName);
+  await execFileAsync(process.execPath, ['migrate-mongo.js'], { cwd: root, env: mongoEnv });
+  const again = await execFileAsync(process.execPath, ['migrate-mongo.js'], { cwd: root, env: mongoEnv });
+  assert.match(again.stdout, /Imported 0 movies\/shows and 0 story entries/);
+  await client.connect();
+  const db = client.db(dbName);
+  assert.equal(await db.collection('movies').countDocuments(), 1);
+  assert.equal(await db.collection('story_entries').countDocuments(), 3);
+  assert.deepEqual((await db.collection('story_entries').findOne({ id: original.photo.id })).imageData, Buffer.from('hello'));
+  const photoFile = path.join(dir, 'uploads', path.basename(original.photo.image));
+  fs.renameSync(photoFile, `${photoFile}.missing`);
+  try {
+    await assert.rejects(execFileAsync(process.execPath, ['migrate-mongo.js'], { cwd: root, env: mongoEnv }), /referenced image is missing/);
+    assert.equal(await db.collection('story_entries').countDocuments(), 3);
+  } finally {
+    fs.renameSync(`${photoFile}.missing`, photoFile);
+  }
+  server = await start(mongoEnv);
+  const first = await login(server, 'First', 'first-password');
+  const second = await login(server, 'Second', 'second-password');
+  assert.equal((await request(server, original.photo.image)).status, 401);
+  assert.deepEqual((await request(server, original.photo.image, { cookie: first })).body, Buffer.from('hello'));
+  assert.deepEqual((await request(server, original.event.image, { cookie: first })).body, Buffer.from('world'));
+  const ratings = await Promise.all([
+    request(server, `/api/movies/${original.movie.id}/rating`, { cookie: first, method: 'PUT', body: { score: 7, review: 'First view' } }),
+    request(server, `/api/movies/${original.movie.id}/rating`, { cookie: second, method: 'PUT', body: { score: 9, review: 'Second view' } }),
+  ]);
+  assert.deepEqual(ratings.map((result) => result.status), [200, 200]);
+  const movie = (await request(server, '/api/movies', { cookie: first })).body[0];
+  assert.deepEqual(movie.ratings, { First: 7, Second: 9 });
+  assert.deepEqual(movie.reviews, { First: 'First view', Second: 'Second view' });
+  assert.equal((await request(server, `/api/movies/${original.movie.id}`, {
+    cookie: first, method: 'PUT', body: { title: 'Edited movie' },
+  })).status, 200);
+  await execFileAsync(process.execPath, ['migrate-mongo.js'], { cwd: root, env: mongoEnv });
+  assert.equal((await request(server, '/api/movies', { cookie: first })).body[0].title, 'Edited movie');
+  const secondMovie = await request(server, '/api/movies', { cookie: first, method: 'POST', body: { title: 'New show', type: 'show' } });
+  assert.equal(secondMovie.status, 201);
+  const added = await request(server, '/api/story/photos', { cookie: first, method: 'POST', body: {
+    date: '2025-02-01', image: 'data:image/png;base64,bmV3',
+  } });
+  assert.equal(added.status, 201);
+  await stop(server);
+  server = await start(mongoEnv);
+  const cookie = await login(server, 'First', 'first-password');
+  assert.equal((await request(server, '/api/story', { cookie })).body.photos.length, 2);
+  assert.equal((await request(server, '/api/movies', { cookie })).body.find((item) => item.id === original.movie.id).reviews.Second, 'Second view');
+  assert.deepEqual((await request(server, added.body.image, { cookie })).body, Buffer.from('new'));
+  assert.equal((await request(server, `/api/story/photos/${added.body.id}`, { cookie, method: 'DELETE' })).status, 200);
+  assert.equal((await request(server, added.body.image, { cookie })).status, 404);
+  assert.equal(await db.collection('story_entries').countDocuments({ id: added.body.id }), 0);
+  assert.equal((await request(server, `/api/movies/${original.movie.id}`, { cookie, method: 'DELETE' })).status, 200);
+  assert.equal(await db.collection('movies').countDocuments({ id: original.movie.id }), 0);
+  assert.equal((await request(server, `/api/story/events/${original.event.id}`, { cookie, method: 'DELETE' })).status, 200);
+  assert.equal((await request(server, original.event.image, { cookie })).status, 404);
+  assert.equal((await request(server, `/api/story/notes/${original.note.id}`, { cookie, method: 'DELETE' })).status, 200);
+  assert.equal(await db.collection('story_entries').countDocuments({ id: { $in: [original.event.id, original.note.id] } }), 0);
+  assert.equal((await request(server, '/api/movies', { cookie })).body[0].title, 'New show');
+});

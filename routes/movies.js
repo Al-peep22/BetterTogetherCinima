@@ -1,11 +1,8 @@
-const fs = require('fs');
 const crypto = require('crypto');
 const router = require('express').Router();
 const { requireAuth } = require('../middleware/auth');
 
-const { moviesFile: FILE } = require('../storage');
-const load = () => (fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : []);
-const save = (list) => fs.writeFileSync(FILE, JSON.stringify(list, null, 2));
+const { getStorage } = require('../storage');
 
 router.use(requireAuth);
 
@@ -110,9 +107,9 @@ router.get('/omdb/details/:id', async (req, res) => {
 });
 
 // --- Our list ---
-router.get('/', (req, res) => res.json(load()));
+router.get('/', async (req, res) => res.json(await getStorage().getMovies()));
 
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   const b = req.body || {};
   const title = String(b.title || '').trim();
   if (!title) return res.status(400).json({ error: 'Title is required.' });
@@ -131,51 +128,44 @@ router.post('/', (req, res) => {
     ratings: {},
     reviews: {},
   };
-  const list = load();
-  list.unshift(item);
-  save(list);
+  await getStorage().addMovie(item);
   res.status(201).json(item);
 });
 
-router.put('/:id', (req, res) => {
-  const list = load();
-  const item = list.find((m) => m.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Not found.' });
+router.put('/:id', async (req, res) => {
   const b = req.body || {};
-  for (const k of ['title', 'year', 'genre', 'poster', 'overview']) {
-    if (typeof b[k] === 'string') item[k] = b[k].trim();
-  }
-  if (b.type) item.type = b.type === 'show' ? 'show' : 'movie';
-  if (b.status) {
-    item.status = b.status === 'watched' ? 'watched' : 'watchlist';
-    if (item.status === 'watched' && !item.watchedDate) item.watchedDate = new Date().toISOString().slice(0, 10);
-  }
-  if (typeof b.watchedDate === 'string') item.watchedDate = b.watchedDate;
-  save(list);
+  const item = await getStorage().updateMovie(req.params.id, (movie) => {
+    for (const k of ['title', 'year', 'genre', 'poster', 'overview']) {
+      if (typeof b[k] === 'string') movie[k] = b[k].trim();
+    }
+    if (b.type) movie.type = b.type === 'show' ? 'show' : 'movie';
+    if (b.status) {
+      movie.status = b.status === 'watched' ? 'watched' : 'watchlist';
+      if (movie.status === 'watched' && !movie.watchedDate) movie.watchedDate = new Date().toISOString().slice(0, 10);
+    }
+    if (typeof b.watchedDate === 'string') movie.watchedDate = b.watchedDate;
+  });
+  if (!item) return res.status(404).json({ error: 'Not found.' });
   res.json(item);
 });
 
 // Each person can only set their own rating/review.
-router.put('/:id/rating', (req, res) => {
-  const list = load();
-  const item = list.find((m) => m.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Not found.' });
+router.put('/:id/rating', async (req, res) => {
   const score = Number(req.body.score);
   if (!(score >= 0 && score <= 10)) return res.status(400).json({ error: 'Score must be 0-10.' });
-  if (score === 0) delete item.ratings[req.user];
-  else item.ratings[req.user] = score;
   const review = String(req.body.review || '').trim();
-  if (review) item.reviews[req.user] = review;
-  else delete item.reviews[req.user];
-  save(list);
+  const item = await getStorage().updateMovie(req.params.id, (movie) => {
+    if (score === 0) delete movie.ratings[req.user];
+    else movie.ratings[req.user] = score;
+    if (review) movie.reviews[req.user] = review;
+    else delete movie.reviews[req.user];
+  });
+  if (!item) return res.status(404).json({ error: 'Not found.' });
   res.json(item);
 });
 
-router.delete('/:id', (req, res) => {
-  const list = load();
-  const next = list.filter((m) => m.id !== req.params.id);
-  if (next.length === list.length) return res.status(404).json({ error: 'Not found.' });
-  save(next);
+router.delete('/:id', async (req, res) => {
+  if (!await getStorage().deleteMovie(req.params.id)) return res.status(404).json({ error: 'Not found.' });
   res.json({ ok: true });
 });
 

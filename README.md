@@ -2,12 +2,32 @@
 
 ## Deploy to Render
 
-1. Push this project to a GitHub repository. Do not commit `.env`; it is excluded by `.gitignore`.
+1. Push this project to a GitHub repository without secrets. `.env` is ignored, but an already tracked `.env` must first be removed from Git's index with `git rm --cached .env` (this leaves your local file in place). Rotate any credentials previously committed or shared.
 2. In Render, choose **New + → Blueprint**, connect the repository, and apply the `render.yaml` Blueprint.
 3. Enter values for `USER1_NAME`, `USER1_PASS`, `USER2_NAME`, and `USER2_PASS` when prompted. These are private environment variables; use strong, unique passwords.
 4. Wait for the service to finish deploying, then open its `onrender.com` URL.
 
-The Blueprint provisions a persistent disk at `/var/data` for the movie list, story entries, and uploaded photos. Persistent disks require a paid Render web service. The initial movie list is copied to the disk the first time the app starts.
+The existing Blueprint provisions a paid persistent disk at `/var/data`. Keep it until you have migrated and verified any existing data. Without MongoDB configured, the app continues using that disk (or local files when running on your computer).
+
+## Set up MongoDB
+
+1. Create a MongoDB Atlas cluster and database user with `readWrite` access to a database named `better_together`. Configure Atlas network access for your Render service and, if needed, your computer. Render outbound IPs may change unless you use a service with static outbound IPs. Use the narrowest access rules available and strong credentials.
+2. Obtain the driver's connection string from Atlas. URL-encode special characters in the database user's username and password. Keep the complete string private; do not commit it or paste it into chat.
+3. In Render's **Environment** settings, add `MONGODB_URI` with that connection string. Optionally add `MONGODB_DB` to use a different database name; it defaults to `better_together`. The app creates the `movies` and `story_entries` collections and their indexes automatically. You do not need to create collections yourself. Deploy the updated app.
+4. For local use, set the same environment variables privately before running `npm start`. If local and Render use the same database, both see and change the same content. Without `MONGODB_URI`, local files are used instead and are separate from MongoDB.
+
+Movies, ratings, reviews, story events, notes, photos, and uploaded image data are stored in MongoDB. Adding, editing, or deleting content updates MongoDB. An unavailable or invalid configured database prevents startup rather than silently switching to local files. Back up your MongoDB database independently; deleting an item also deletes its stored photo.
+
+### Import existing files
+
+Switching storage does **not** automatically copy existing content. To preserve it:
+
+1. Stop making changes on the site and back up the existing `movies.json`, `story.json`, and `uploads` directory. On Render, these are on the persistent disk under `/var/data`; locally the JSON files are under `data` and uploads are under `public/uploads`, unless `DATA_DIR` is set.
+2. Run the import **on the machine that has those files**, using the same `MONGODB_URI`, `MONGODB_DB`, and `DATA_DIR` intended for the site: `npm run migrate:mongo`. On Render, use the service's Shell with its persistent disk mounted. If the deployed app is already using MongoDB, do not add or delete anything until import is finished and verified.
+3. The import copies entries and their local photos without deleting source files or overwriting database entries with the same IDs. It can be rerun after an interruption; entries already imported are skipped. Do not rerun it after deleting database entries unless you intend to restore them from the files. Missing referenced photos cause an error. If local and Render contain different content, import each source separately.
+4. Restart or reload the site and verify movies, ratings, story entries, and photos before allowing changes or removing the disk. If an ID already existed in MongoDB, its existing database version remains unchanged.
+
+MongoDB has a 16 MB document limit; photos uploaded through the site are resized in the browser. Ensure your database plan has enough storage for your photo collection.
 
 ## Movie and show lookup
 
