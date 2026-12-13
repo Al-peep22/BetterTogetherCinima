@@ -48,11 +48,10 @@
   }
 
   function card(m) {
-    return `<article class="card"><button type="button" class="movie-open" data-id="${App.esc(m.id)}" aria-label="View details for ${App.esc(m.title)}">
-      <span class="poster">${App.posterHtml(m)}<span class="badge chip rose">${m.type === 'show' ? 'Show' : 'Movie'}</span></span>
+    return `<article class="card"><button type="button" class="movie-open" data-id="${App.esc(m.id)}" aria-label="View details for ${App.esc(m.title)}" aria-describedby="${App.esc(App.cardRatingsId(m))}">
+      <span class="poster">${App.posterHtml(m)}</span>
       <span class="card-body"><strong>${App.esc(m.title)}</strong>
-        <span class="meta">${[m.year, m.genre].filter(Boolean).map(App.esc).join(' · ')}</span>
-        <span class="chip">${m.status === 'watched' ? (m.type === 'show' && !m.finishedDate ? 'Watched · Ongoing' : 'Watched') : 'On watchlist'}</span></span>
+        ${App.cardRatings(m)}</span>
     </button></article>`;
   }
 
@@ -129,7 +128,7 @@
       <div class="movie-detail"><div class="poster detail-poster">${App.posterHtml(m)}</div>
         <div><p class="movie-detail-meta">${m.type === 'show' ? 'Show' : 'Movie'}${m.year ? ` · ${App.esc(m.year)}` : ''}</p>
         <p><b>Status:</b> ${m.status === 'watched' ? 'Watched' : 'On watchlist'}</p>
-        ${m.status === 'watched' && m.watchedDate ? `<p><b>${m.type === 'show' ? 'Previously recorded watched date' : 'Watched'}:</b> ${App.formatDate(m.watchedDate)}</p>` : ''}
+        ${m.status === 'watched' && m.type === 'movie' && m.watchedDate ? `<p><b>Watched:</b> ${App.formatDate(m.watchedDate)}</p>` : ''}
         ${m.status === 'watched' && m.type === 'show' && m.startedDate ? `<p><b>Started:</b> ${App.formatDate(m.startedDate)}</p>` : ''}
         ${m.status === 'watched' && m.type === 'show' ? `<p><b>Finished:</b> ${m.finishedDate ? App.formatDate(m.finishedDate) : 'Ongoing'}</p>` : ''}
         ${m.genre ? `<p><b>Genre:</b> ${App.esc(m.genre)}</p>` : ''}
@@ -211,28 +210,36 @@
           <div id="edit-start-field">${App.partialDateField('edit-start', 'Started (optional)', m.startedDate || '')}</div>
           <div id="edit-finish-field">${App.partialDateField('edit-finish', 'Finished (optional)', m.finishedDate || '')}</div>
         </div><p class="meta" id="edit-ongoing-help">Leave the finish date blank if the show is ongoing.</p>
+        ${m.watchedDate ? `<div id="legacy-show-date" class="field">
+          <p class="meta">Previously saved date: ${App.formatDate(m.watchedDate)}. It has not been assigned to a show date.</p>
+          <div class="actions"><button type="button" class="btn ghost small" id="legacy-to-start">Use as start</button>
+            <button type="button" class="btn ghost small" id="legacy-to-finish">Use as finish</button></div></div>` : ''}
       </div>
       <div class="field"><label for="edit-poster">Poster image URL</label><input id="edit-poster" type="url" value="${App.esc(m.poster)}"></div>
       <div class="field"><label for="edit-overview">Notes / plot</label><textarea id="edit-overview">${App.esc(m.overview)}</textarea></div>
       <p class="meta">Press Enter to save; use Shift+Enter for a new line in the plot.</p>
       <div class="actions"><button type="button" class="btn ghost" id="edit-cancel">Cancel</button><button type="submit" class="btn">Save changes</button></div></form>`);
+    let legacyDateUsed = false;
     const updateDate = () => {
       const watched = $('edit-status').value === 'watched';
       const show = $('edit-type').value === 'show';
-      const legacyDate = show && !!m.watchedDate;
       $('edit-dates').hidden = !watched;
-      $('edit-date-field').hidden = show && !legacyDate;
+      $('edit-date-field').hidden = show;
       $('edit-start-field').hidden = !show;
       $('edit-finish-field').hidden = !show;
       $('edit-ongoing-help').hidden = !show;
-      $('edit-date').disabled = !watched || (show && !legacyDate);
+      if ($('legacy-show-date')) $('legacy-show-date').hidden = !show;
+      $('edit-date').disabled = !watched || show;
       $('edit-start').disabled = !watched || !show;
       $('edit-finish').disabled = !watched || !show;
-      document.querySelector('label[for="edit-date"]').textContent = show ? 'Previously recorded watched date (optional)' : 'Date watched (optional)';
     };
     updateDate();
     $('edit-status').onchange = updateDate;
     $('edit-type').onchange = updateDate;
+    if ($('legacy-to-start')) {
+      $('legacy-to-start').onclick = () => { $('edit-start').value = m.watchedDate; legacyDateUsed = true; };
+      $('legacy-to-finish').onclick = () => { $('edit-finish').value = m.watchedDate; legacyDateUsed = true; };
+    }
     $('edit-cancel').onclick = () => openDetails(m);
     $('edit-form').onkeydown = (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.tagName !== 'BUTTON') {
@@ -249,10 +256,11 @@
         genre: $('edit-genre').value, poster: $('edit-poster').value, overview: $('edit-overview').value,
       };
       if (body.status === 'watched') {
-        if (body.type === 'movie' || m.watchedDate) body.watchedDate = $('edit-date').value;
+        if (body.type === 'movie') body.watchedDate = $('edit-date').value;
         if (body.type === 'show') {
           body.startedDate = $('edit-start').value;
           body.finishedDate = $('edit-finish').value;
+          if (legacyDateUsed && [body.startedDate, body.finishedDate].includes(m.watchedDate)) body.watchedDate = '';
         }
       }
       setBusy(true);
@@ -322,4 +330,16 @@
 
   fillGenres();
   render();
+  if (params.has('id')) {
+    const selected = movies.find((m) => m.id === params.get('id'));
+    if (selected) {
+      if (status !== 'all' && status !== selected.status) {
+        status = selected.status;
+        render();
+      }
+      openDetails(selected);
+    } else {
+      App.toast('Title not found.');
+    }
+  }
 })();

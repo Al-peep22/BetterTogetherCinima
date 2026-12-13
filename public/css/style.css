@@ -82,6 +82,9 @@ label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 6
 .movie-open .poster { width: 100%; }
 .movie-open .card-body { width: 100%; align-items: flex-start; }
 .movie-open .card-body strong { font-family: Georgia, serif; font-size: 1.05rem; line-height: 1.25; }
+.card-ratings { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.card-rating { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.card-rating-score { color: var(--gold); white-space: nowrap; }
 
 /* modal */
 .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; place-items: center; z-index: 100; padding: 16px; overflow-y: auto; }

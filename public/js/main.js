@@ -38,13 +38,12 @@ const App = {
   },
 
   watchDate(movie) {
-    return movie.type === 'show' ? (movie.finishedDate || movie.startedDate || movie.watchedDate || '') : (movie.watchedDate || '');
+    return movie.type === 'show' ? (movie.finishedDate || movie.startedDate || '') : (movie.watchedDate || '');
   },
 
   watchSummary(movie) {
     if (movie.type !== 'show') return App.formatDate(movie.watchedDate);
     return [
-      movie.watchedDate ? `Watched ${App.formatDate(movie.watchedDate)}` : '',
       movie.startedDate ? `Started ${App.formatDate(movie.startedDate)}` : '',
       movie.finishedDate ? `Finished ${App.formatDate(movie.finishedDate)}` : 'Ongoing',
     ].filter(Boolean).join(' · ');
@@ -64,6 +63,20 @@ const App = {
   average(movie) {
     const v = Object.values(movie.ratings || {});
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  },
+
+  cardRatingsId(movie) {
+    return `ratings-${encodeURIComponent(movie.id)}`;
+  },
+
+  cardRatings(movie) {
+    const partner = App.users.find((name) => name !== App.user);
+    const people = [[App.user, 'You'], [partner, partner || 'Partner']];
+    const ratings = people.map(([name, label]) => {
+      const score = name ? (movie.ratings || {})[name] : null;
+      return `<span class="card-rating"><span>${App.esc(label)}</span><span class="card-rating-score">${typeof score === 'number' && score > 0 ? `★ ${score}/10` : 'Not rated'}</span></span>`;
+    }).join('');
+    return `<span class="card-ratings" id="${App.esc(App.cardRatingsId(movie))}">${ratings}</span>`;
   },
 
   posterHtml(m) {

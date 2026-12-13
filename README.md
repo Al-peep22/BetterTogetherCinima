@@ -33,8 +33,8 @@ MongoDB has a 16 MB document limit; photos uploaded through the site are resized
 
 The Add More page supports manual entry. To enable automatic title and year search, get an OMDb API key from [OMDb](https://www.omdbapi.com/apikey.aspx) and set `OMDB_API_KEY` to the key in Render's **Environment** settings, or in your local `.env` (for example, `OMDB_API_KEY=your_key_here`). An OMDb example URL containing `apikey` also works; the example's movie ID is ignored. Restart the app after changing its environment. Search, choose a result, and review or edit the filled-in details before saving. Search needs an internet connection.
 
-On Our List, select a movie or show to view its details, add a star rating and thoughts, edit it, or delete it. In the edit form, Enter saves and Shift+Enter adds a new line in the plot.
+Movie and show cards display each person's rating. Select a card to view its details, add a star rating and thoughts, edit it, or delete it. In the edit form, Enter saves and Shift+Enter adds a new line in the plot.
 
-Watched dates are optional. Enter `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` for a movie's watched date or a show's start and finish dates. A show without a finish date is shown as ongoing. Previously saved show watched dates remain visible separately.
+Watched dates are optional. Enter `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` for a movie's watched date or a show's start and finish dates. A show without a finish date is shown as ongoing. When editing a show with a previously saved watched date, you can choose to use it as its start or finish date; otherwise it is kept unassigned.
 
 For local development, create a `.env` file with your settings and run `npm start`.

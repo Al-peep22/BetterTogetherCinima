@@ -126,6 +126,14 @@ function datesValid(body) {
     body[key] === undefined || validDate(body[key]));
 }
 
+function dateTypeError(body, type) {
+  if (type === 'show' && body.watchedDate) return 'Shows use start and finish dates, not a watched date.';
+  if (type === 'movie' && (body.startedDate || body.finishedDate)) return 'Movies use a watched date, not start or finish dates.';
+  return '';
+}
+
+class DateTypeError extends Error {}
+
 router.get('/', async (req, res) => res.json(await getStorage().getMovies()));
 
 router.post('/', async (req, res) => {
@@ -133,11 +141,14 @@ router.post('/', async (req, res) => {
   const title = String(b.title || '').trim();
   if (!title) return res.status(400).json({ error: 'Title is required.' });
   if (!datesValid(b)) return res.status(400).json({ error: 'Dates must be valid and use YYYY, YYYY-MM, or YYYY-MM-DD.' });
+  const type = b.type === 'show' ? 'show' : 'movie';
+  const typeError = dateTypeError(b, type);
+  if (typeError) return res.status(400).json({ error: typeError });
   const watched = b.status === 'watched';
   const item = {
     id: crypto.randomUUID(),
     title,
-    type: b.type === 'show' ? 'show' : 'movie',
+    type,
     year: String(b.year || '').slice(0, 4),
     genre: String(b.genre || '').trim(),
     poster: String(b.poster || '').trim(),
@@ -157,18 +168,27 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
   const b = req.body || {};
   if (!datesValid(b)) return res.status(400).json({ error: 'Dates must be valid and use YYYY, YYYY-MM, or YYYY-MM-DD.' });
-  const item = await getStorage().updateMovie(req.params.id, (movie) => {
-    for (const k of ['title', 'year', 'genre', 'poster', 'overview']) {
-      if (typeof b[k] === 'string') movie[k] = b[k].trim();
-    }
-    if (b.type) movie.type = b.type === 'show' ? 'show' : 'movie';
-    if (b.status) {
-      movie.status = b.status === 'watched' ? 'watched' : 'watchlist';
-    }
-    for (const key of ['watchedDate', 'startedDate', 'finishedDate']) {
-      if (typeof b[key] === 'string') movie[key] = b[key];
-    }
-  });
+  let item;
+  try {
+    item = await getStorage().updateMovie(req.params.id, (movie) => {
+      const type = b.type ? (b.type === 'show' ? 'show' : 'movie') : movie.type;
+      const typeError = dateTypeError(b, type);
+      if (typeError) throw new DateTypeError(typeError);
+      for (const k of ['title', 'year', 'genre', 'poster', 'overview']) {
+        if (typeof b[k] === 'string') movie[k] = b[k].trim();
+      }
+      if (b.type) movie.type = type;
+      if (b.status) {
+        movie.status = b.status === 'watched' ? 'watched' : 'watchlist';
+      }
+      for (const key of ['watchedDate', 'startedDate', 'finishedDate']) {
+        if (typeof b[key] === 'string') movie[key] = b[key];
+      }
+    });
+  } catch (error) {
+    if (error instanceof DateTypeError) return res.status(400).json({ error: error.message });
+    throw error;
+  }
   if (!item) return res.status(404).json({ error: 'Not found.' });
   res.json(item);
 });

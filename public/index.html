@@ -63,12 +63,8 @@
 
       const recent = [...watched].sort((a, b) => App.watchDate(b).localeCompare(App.watchDate(a))).slice(0, 6);
       document.getElementById('recent').innerHTML = recent.length
-        ? recent.map((m) => {
-            const a = App.average(m);
-            return `<a class="card" href="/movies.html?q=${encodeURIComponent(m.title)}"><div class="poster">${App.posterHtml(m)}</div>
-              <div class="card-body"><h3>${App.esc(m.title)}</h3><div class="meta">${App.esc(App.watchSummary(m))}</div>
-              <div class="avg">${a === null ? 'Not rated yet' : '★ ' + a.toFixed(1)}</div></div></a>`;
-          }).join('')
+        ? recent.map((m) => `<a class="card" href="/movies.html?status=watched&amp;id=${encodeURIComponent(m.id)}" aria-label="View details for ${App.esc(m.title)}" aria-describedby="${App.esc(App.cardRatingsId(m))}"><div class="poster">${App.posterHtml(m)}</div>
+              <div class="card-body"><h3>${App.esc(m.title)}</h3>${App.cardRatings(m)}</div></a>`).join('')
         : '<div class="empty" style="grid-column:1/-1">Nothing watched yet — <a href="/add.html" style="color:var(--rose2)">add your first one</a>.</div>';
     })();
   </script>

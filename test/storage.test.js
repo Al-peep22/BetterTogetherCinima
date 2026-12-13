@@ -141,7 +141,13 @@ test('optional movie and show dates support partial dates, edits and legacy data
   const show = await post({ title: 'Show', type: 'show', status: 'watched', startedDate: '2020', finishedDate: '' });
   assert.equal(show.body.startedDate, '2020');
   assert.equal(show.body.finishedDate, '');
+  assert.equal((await post({ title: 'Wrong show date', type: 'show', watchedDate: '2020' })).status, 400);
+  assert.equal((await post({ title: 'Wrong movie date', type: 'movie', startedDate: '2020' })).status, 400);
   const url = `/api/movies/${show.body.id}`;
+  assert.equal((await request(server, url, { cookie, method: 'PUT', body: { watchedDate: '2020' } })).status, 400);
+  assert.equal((await request(server, `/api/movies/${movie.body.id}`, {
+    cookie, method: 'PUT', body: { title: 'Must not save', finishedDate: '2020' },
+  })).status, 400);
   const updated = await request(server, url, { cookie, method: 'PUT', body: { finishedDate: '2024-02-29' } });
   assert.equal(updated.body.startedDate, '2020');
   assert.equal(updated.body.finishedDate, '2024-02-29');
@@ -155,14 +161,23 @@ test('optional movie and show dates support partial dates, edits and legacy data
   const marked = await request(server, `/api/movies/${watchlist.body.id}`, { cookie, method: 'PUT', body: { status: 'watched' } });
   assert.equal(marked.body.watchedDate, '');
   assert.equal(marked.body.finishedDate, '');
-  const legacy = await post({ title: 'Legacy show', type: 'show', status: 'watched', watchedDate: '2021-08-03' });
-  const editedLegacy = await request(server, `/api/movies/${legacy.body.id}`, { cookie, method: 'PUT', body: { startedDate: '2021' } });
+  const file = path.join(dir, 'movies.json');
+  const oldData = JSON.parse(fs.readFileSync(file, 'utf8'));
+  oldData.push({ id: 'legacy-show', title: 'Legacy show', type: 'show', status: 'watched', watchedDate: '2021-08-03', ratings: {}, reviews: {} });
+  fs.writeFileSync(file, JSON.stringify(oldData));
+  const editedLegacy = await request(server, '/api/movies/legacy-show', { cookie, method: 'PUT', body: { startedDate: '2021' } });
   assert.equal(editedLegacy.body.watchedDate, '2021-08-03');
+  const assignedLegacy = await request(server, '/api/movies/legacy-show', {
+    cookie, method: 'PUT', body: { finishedDate: '2021-08-03', watchedDate: '' },
+  });
+  assert.equal(assignedLegacy.body.finishedDate, '2021-08-03');
+  assert.equal(assignedLegacy.body.watchedDate, '');
   await stop(server);
   server = await start(environment(dir));
   const newCookie = await login(server, 'First', 'first-password');
   const restored = (await request(server, '/api/movies', { cookie: newCookie })).body;
   assert.equal(restored.find((item) => item.id === movie.body.id).watchedDate, '2022-02');
+  assert.equal(restored.find((item) => item.id === movie.body.id).title, 'Dated movie');
   assert.equal(restored.find((item) => item.id === show.body.id).startedDate, '2020');
 });
 
@@ -173,6 +188,23 @@ test('date formatting preserves year and month precision', () => {
   assert.equal(app.formatDate('2020-02'), new Date(2020, 1, 1).toLocaleDateString(undefined, { year: 'numeric', month: 'long' }));
   assert.equal(app.formatDate('2020-02-29'), new Date(2020, 1, 29).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }));
   assert.equal(app.watchSummary({ type: 'show', startedDate: '2020', finishedDate: '' }), 'Started 2020 · Ongoing');
+  assert.equal(app.watchSummary({ type: 'show', watchedDate: '2020-06', finishedDate: '' }), 'Ongoing');
+});
+
+test('movie cards show each person’s rating without exposing reviews', () => {
+  const source = fs.readFileSync(path.join(root, 'public', 'js', 'main.js'), 'utf8');
+  const app = vm.runInNewContext(`${source}\nApp`);
+  app.user = 'First';
+  app.users = ['First', '<Partner>'];
+  const ratings = app.cardRatings({ id: 'one', ratings: { First: 8.5, '<Partner>': 6 }, reviews: { First: 'Private thought' } });
+  assert.match(ratings, /You/);
+  assert.match(ratings, /8\.5\/10/);
+  assert.match(ratings, /&lt;Partner&gt;/);
+  assert.match(ratings, /6\/10/);
+  assert.doesNotMatch(ratings, /Private thought/);
+  const unrated = app.cardRatings({ id: 'two', ratings: { First: 7 } });
+  assert.match(unrated, /7\/10/);
+  assert.match(unrated, /Not rated/);
 });
 
 test('MongoDB imports, persists, edits and deletes all content and photos', { skip: !mongoUri, timeout: 60000 }, async (t) => {
