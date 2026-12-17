@@ -86,7 +86,7 @@ async function populate(server) {
     date: '2025-01-02', caption: 'Memory', image: 'data:image/png;base64,aGVsbG8=',
   } });
   assert.equal(photo.status, 201);
-  const note = await request(server, '/api/story/notes', { cookie, method: 'POST', body: { date: '2025-01-03', text: 'Sweet note' } });
+  const note = await request(server, '/api/story/notes', { cookie, method: 'POST', body: { date: '2025-01-03', title: 'Hello', text: 'Sweet note' } });
   assert.equal(note.status, 201);
   const event = await request(server, '/api/story/events', { cookie, method: 'POST', body: { date: '2025-01-04', title: 'Day out', image: 'data:image/jpeg;base64,d29ybGQ=' } });
   assert.equal(event.status, 201);
@@ -120,7 +120,7 @@ test('local file mode retains movies, story entries and private photos across re
   const movies = await request(server, '/api/movies', { cookie });
   assert.equal(movies.body[0].reviews.First, 'A favorite');
   const story = await request(server, '/api/story', { cookie });
-  assert.equal(story.body.notes[0].text, 'Sweet note');
+  assert.deepEqual(story.body.notes, []);
   assert.equal(story.body.events[0].title, 'Day out');
   assert.equal(story.body.photos[0].caption, 'Updated memory');
   assert.equal(story.body.photos[0].date, '2024-02-29');
@@ -128,6 +128,72 @@ test('local file mode retains movies, story entries and private photos across re
   assert.deepEqual((await request(server, original.photo.image, { cookie })).body, Buffer.from('hello'));
   assert.equal((await request(server, `/api/story/photos/${original.photo.id}`, { cookie, method: 'DELETE' })).status, 200);
   assert.equal((await request(server, original.photo.image, { cookie })).status, 404);
+});
+
+test('notes stay hidden until pulled by the other person and pulls survive deletion and restart', { timeout: 30000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'better-together-jar-'));
+  let server;
+  t.after(async () => { await stop(server); fs.rmSync(dir, { recursive: true, force: true }); });
+  const env = environment(dir);
+  fs.writeFileSync(path.join(dir, 'story.json'), JSON.stringify({ notes: [
+    { id: 'legacy', author: 'First', date: '2020-01-02', text: 'Old secret', kind: 'letter' },
+  ] }));
+  server = await start(env);
+  const first = await login(server, 'First', 'first-password');
+  const second = await login(server, 'Second', 'second-password');
+  const create = (cookie, body) => request(server, '/api/story/notes', { cookie, method: 'POST', body });
+  assert.equal((await create(first, { date: '2025-01-01', text: 'Missing title' })).status, 400);
+  const note = await create(second, { date: '2025-01-01', title: 'Secret title', text: 'Secret contents', kind: 'note' });
+  assert.equal(note.status, 201);
+  for (const cookie of [first, second]) {
+    const story = await request(server, '/api/story', { cookie });
+    assert.deepEqual(story.body.notes, []);
+    assert.doesNotMatch(JSON.stringify(story.body), /Old secret|Secret title|Secret contents/);
+  }
+  const jar = (await request(server, '/api/story/jar', { cookie: first })).body;
+  assert.equal(jar.overall.label, '2 notes');
+  assert.deepEqual(jar.people.map((person) => person.label), ['1 note', '1 note']);
+  const draw = (cookie) => request(server, '/api/story/notes/draw', { cookie, method: 'POST' });
+  const results = await Promise.all([draw(first), draw(first)]);
+  assert.deepEqual(results.map((result) => result.status).sort(), [200, 404]);
+  const pulled = results.find((result) => result.status === 200).body;
+  assert.equal(pulled.id, note.body.id);
+  assert.equal(pulled.pulledBy, 'First');
+  assert.match(pulled.pulledAt, /^\d{4}-\d{2}-\d{2}T/);
+  const legacy = await draw(second);
+  assert.equal(legacy.body.id, 'legacy');
+  let story = (await request(server, '/api/story', { cookie: first })).body;
+  assert.equal(story.notes.length, 2);
+  assert.equal(story.pulledTotal, 2);
+  assert.deepEqual(story.pulledBy.map((person) => person.count), [1, 1]);
+  assert.equal((await request(server, `/api/story/notes/${pulled.id}`, { cookie: first, method: 'DELETE' })).status, 200);
+  assert.equal((await request(server, `/api/story/notes/${pulled.id}`, { cookie: first, method: 'DELETE' })).status, 404);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'story.json'), 'utf8'), /Secret contents|Secret title/);
+  await stop(server);
+  server = await start(env);
+  const restoredCookie = await login(server, 'First', 'first-password');
+  story = (await request(server, '/api/story', { cookie: restoredCookie })).body;
+  assert.equal(story.notes.length, 1);
+  assert.equal(story.pulledTotal, 2);
+  assert.deepEqual(story.pulledBy.map((person) => person.count), [1, 1]);
+});
+
+test('jar fullness reveals exact counts only below ten and uses estimated milestones', { timeout: 30000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'better-together-fullness-'));
+  let server;
+  t.after(async () => { await stop(server); fs.rmSync(dir, { recursive: true, force: true }); });
+  server = await start(environment(dir));
+  const cookie = await login(server, 'First', 'first-password');
+  for (const [count, label] of [[0, 'empty'], [1, '1 note'], [9, '9 notes'], [10, 'a small handful'],
+    [25, 'about a quarter full'], [50, 'about halfway full'], [75, 'about three-quarters full'],
+    [100, 'full'], [200, 'very full'], [201, 'stuffed and overflowing']]) {
+    const notes = Array.from({ length: count }, (_, id) => ({ id: String(id), author: 'Second', text: 'hidden' }));
+    fs.writeFileSync(path.join(dir, 'story.json'), JSON.stringify({ notes }));
+    const jar = (await request(server, '/api/story/jar', { cookie })).body;
+    assert.equal(jar.overall.label, label, `count ${count}`);
+    assert.equal(jar.people[0].label, label, `recipient count ${count}`);
+    assert.equal(jar.people[1].label, 'empty');
+  }
 });
 
 test('invalid configured MongoDB does not silently fall back to local files', async (t) => {
@@ -265,6 +331,10 @@ test('MongoDB imports, persists, edits and deletes all content and photos', { sk
   server = await start(mongoEnv);
   const first = await login(server, 'First', 'first-password');
   const second = await login(server, 'Second', 'second-password');
+  assert.deepEqual((await request(server, '/api/story', { cookie: second })).body.notes, []);
+  const drawn = await request(server, '/api/story/notes/draw', { cookie: second, method: 'POST' });
+  assert.equal(drawn.body.id, original.note.id);
+  assert.equal(drawn.body.pulledBy, 'Second');
   assert.equal((await request(server, original.photo.image)).status, 401);
   assert.deepEqual((await request(server, original.photo.image, { cookie: first })).body, Buffer.from('hello'));
   assert.deepEqual((await request(server, original.event.image, { cookie: first })).body, Buffer.from('world'));
@@ -312,6 +382,10 @@ test('MongoDB imports, persists, edits and deletes all content and photos', { sk
   assert.equal((await request(server, `/api/story/events/${original.event.id}`, { cookie, method: 'DELETE' })).status, 200);
   assert.equal((await request(server, original.event.image, { cookie })).status, 404);
   assert.equal((await request(server, `/api/story/notes/${original.note.id}`, { cookie, method: 'DELETE' })).status, 200);
-  assert.equal(await db.collection('story_entries').countDocuments({ id: { $in: [original.event.id, original.note.id] } }), 0);
+  const deletedNote = await db.collection('story_entries').findOne({ id: original.note.id });
+  assert.equal(deletedNote.deleted, true);
+  assert.equal(deletedNote.text, undefined);
+  assert.equal((await request(server, '/api/story', { cookie })).body.pulledTotal, 1);
+  assert.equal(await db.collection('story_entries').countDocuments({ id: original.event.id }), 0);
   assert.equal((await request(server, '/api/movies', { cookie })).body[0].title, 'New show');
 });

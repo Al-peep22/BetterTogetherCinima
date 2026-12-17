@@ -64,12 +64,18 @@ button.photo-placeholder { cursor: pointer; }
 .jar-section { display: flex; align-items: center; justify-content: center; gap: clamp(35px, 8vw, 100px); margin: 65px 0 0; padding: 46px 8%; background: #e1e6d5; border: 1px solid #cdd7c1; border-radius: 8px; }
 .jar-art { flex: 0 0 150px; height: 195px; position: relative; }
 .jar-lid { width: 96px; height: 21px; margin: 0 auto; border: 3px solid #87977d; border-radius: 5px 5px 2px 2px; background: repeating-linear-gradient(90deg, #a8b79c 0 5px, #94a68a 5px 7px); }
-.jar-glass { display: grid; place-content: center; text-align: center; width: 150px; height: 167px; border: 3px solid #94a58a; border-radius: 27px 27px 36px 36px; background: linear-gradient(110deg, rgba(255,255,255,.55), rgba(255,255,255,.12)), #eaf0e2; box-shadow: inset 9px 0 0 rgba(255,255,255,.3), 0 8px 0 rgba(120,135,110,.1); transform: rotate(-4deg); }
-.jar-glass i { color: #687b60; font: italic 1rem/1.2 Georgia, serif; }
+.jar-glass { display: grid; place-content: center; position: relative; overflow: hidden; text-align: center; width: 150px; height: 167px; border: 3px solid #94a58a; border-radius: 27px 27px 36px 36px; background: linear-gradient(110deg, rgba(255,255,255,.55), rgba(255,255,255,.12)), #eaf0e2; box-shadow: inset 9px 0 0 rgba(255,255,255,.3), 0 8px 0 rgba(120,135,110,.1); transform: rotate(-4deg); }
+.jar-papers { position: absolute; bottom: 0; width: 100%; height: var(--jar-fill, 0%); background: repeating-linear-gradient(15deg, #e1cda8 0 8px, #c2ad88 9px 10px, #f8eed8 11px 20px, #cfbc9a 21px 22px); opacity: .8; transition: height .3s ease; }
+.jar-glass i { position: relative; padding: 8px; border-radius: 50%; background: rgba(234,240,226,.85); color: #687b60; font: italic 1rem/1.2 Georgia, serif; }
 .jar-content { max-width: 470px; }
 .jar-content > p:not(.eyebrow) { color: #66745f; margin-top: 10px; }
 .jar-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 .jar-hint { font-size: .82rem; }
+.jar-hint p { margin-top: 5px; }
+.jar-pulled { margin-top: 12px; color: #66745f; font-size: .85rem; }
+.pulled-details { position: relative; display: inline-block; cursor: help; text-decoration: underline dotted; }
+.pulled-details .pulled-breakdown { display: none; position: absolute; z-index: 2; left: 0; bottom: 100%; min-width: 180px; padding: 8px 10px; text-align: left; text-decoration: none; background: #fffaf0; border: 1px solid var(--line); box-shadow: var(--shadow); }
+.pulled-details:hover .pulled-breakdown, .pulled-details:focus .pulled-breakdown { display: block; }
 .notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
 .note { position: relative; padding: 20px; background: #faf3e1; border: 1px solid #e6d9bb; box-shadow: var(--shadow); }
 .note-open { display: block; width: 100%; text-align: left; border: 0; padding: 0; background: none; color: inherit; cursor: pointer; font: inherit; }

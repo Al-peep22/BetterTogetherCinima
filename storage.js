@@ -64,11 +64,27 @@ function createFileStorage() {
       save(storyFile, data);
       return item;
     },
+    async drawNote(user) {
+      const data = story();
+      const available = data.notes.filter((note) => !note.pulledAt && note.author !== user);
+      if (!available.length) return null;
+      const note = available[Math.floor(Math.random() * available.length)];
+      note.pulledAt = new Date().toISOString();
+      note.pulledBy = user;
+      save(storyFile, data);
+      return note;
+    },
     async deleteStory(kind, id) {
       const data = story();
       const item = data[kind].find((entry) => entry.id === id);
-      if (!item) return false;
-      data[kind] = data[kind].filter((entry) => entry.id !== id);
+      if (!item || item.deleted) return false;
+      if (kind === 'notes' && item.pulledAt) {
+        data.notes = data.notes.map((entry) => entry.id === id
+          ? { id: entry.id, pulledAt: entry.pulledAt, pulledBy: entry.pulledBy, deleted: true }
+          : entry);
+      } else {
+        data[kind] = data[kind].filter((entry) => entry.id !== id);
+      }
       save(storyFile, data);
       if (item.image && item.image.startsWith('/uploads/')) {
         fs.rmSync(path.join(uploadsDir, path.basename(item.image)), { force: true });
@@ -147,7 +163,29 @@ function createMongoStorage(db) {
       );
       return doc ? cleanStory(doc) : null;
     },
+    async drawNote(user) {
+      const filter = { section: 'notes', pulledAt: { $exists: false }, author: { $ne: user } };
+      while (true) {
+        const available = await story.find(filter, { projection: { _id: 1 } }).toArray();
+        if (!available.length) return null;
+        const selected = available[Math.floor(Math.random() * available.length)];
+        const doc = await story.findOneAndUpdate(
+          { ...filter, _id: selected._id },
+          { $set: { pulledAt: new Date().toISOString(), pulledBy: user } },
+          { returnDocument: 'after' },
+        );
+        if (doc) return cleanStory(doc);
+      }
+    },
     async deleteStory(kind, id) {
+      if (kind === 'notes') {
+        const result = await story.updateOne(
+          { section: kind, id, pulledAt: { $exists: true }, deleted: { $ne: true } },
+          { $set: { deleted: true }, $unset: { title: '', text: '', author: '', date: '', kind: '' } },
+        );
+        if (result.modifiedCount) return true;
+        return (await story.deleteOne({ section: kind, id, pulledAt: { $exists: false } })).deletedCount === 1;
+      }
       return (await story.deleteOne({ section: kind, id })).deletedCount === 1;
     },
     async getImage(name) {

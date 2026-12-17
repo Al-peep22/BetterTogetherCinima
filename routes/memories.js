@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const router = require('express').Router();
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, users } = require('../middleware/auth');
 
 const { getStorage } = require('../storage');
 const KINDS = ['events', 'notes', 'photos'];
@@ -20,7 +20,45 @@ const isDate = (s) => {
 
 router.use(requireAuth);
 
-router.get('/', async (req, res) => res.json(await getStorage().getStory()));
+function fullness(count) {
+  if (count === 0) return { label: 'empty', level: 0 };
+  if (count < 10) return { label: `${count} ${count === 1 ? 'note' : 'notes'}`, level: 1 };
+  if (count < 19) return { label: 'a small handful', level: 1 };
+  if (count < 38) return { label: 'about a quarter full', level: 2 };
+  if (count < 63) return { label: 'about halfway full', level: 3 };
+  if (count < 88) return { label: 'about three-quarters full', level: 4 };
+  if (count <= 125) return { label: 'full', level: 5 };
+  if (count <= 200) return { label: 'very full', level: 5 };
+  return { label: 'stuffed and overflowing', level: 6 };
+}
+
+router.get('/', async (req, res) => {
+  const data = await getStorage().getStory();
+  const pulled = data.notes.filter((note) => note.pulledAt);
+  res.json({
+    ...data,
+    notes: pulled.filter((note) => !note.deleted),
+    pulledTotal: pulled.length,
+    pulledBy: users().map(({ name }) => ({ name, count: pulled.filter((note) => note.pulledBy === name).length })),
+  });
+});
+
+router.get('/jar', async (req, res) => {
+  const { notes } = await getStorage().getStory();
+  const remaining = notes.filter((note) => !note.pulledAt);
+  res.json({
+    overall: fullness(remaining.length),
+    people: users().map(({ name }) => ({
+      name, ...fullness(remaining.filter((note) => note.author !== name).length),
+    })),
+  });
+});
+
+router.post('/notes/draw', async (req, res) => {
+  const note = await getStorage().drawNote(req.user);
+  if (!note) return res.status(404).json({ error: 'There are no notes for you in the jar yet.' });
+  res.json(note);
+});
 
 router.post('/:kind', async (req, res) => {
   const kind = req.params.kind;
@@ -41,6 +79,7 @@ router.post('/:kind', async (req, res) => {
     item.kind = b.kind === 'letter' ? 'letter' : 'note';
     item.title = String(b.title || '').trim();
     item.text = String(b.text || '').trim();
+    if (!item.title) return res.status(400).json({ error: 'Title is required.' });
     if (!item.text) return res.status(400).json({ error: 'Write something first.' });
   } else {
     item.caption = String(b.caption || '').trim();

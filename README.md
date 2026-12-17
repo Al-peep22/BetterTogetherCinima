@@ -39,4 +39,6 @@ Watched dates are optional. Enter `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` for a movie
 
 On Our Story, open a photo to download it or edit its caption, date, and framing. Drag the preview or use the position and zoom controls. Downloads contain the full stored image, not just the framed view.
 
+Notes and letters remain hidden until the other person pulls them. Previously saved notes without a pull date also start in the jar. Pulled keepsakes show their written date and their pull date (recorded in UTC); deleting one removes its contents but preserves its contribution to the lifetime pull counter. Select **Show jar fullness** for an estimate of the whole jar and of the notes available to each person; fewer than 10 are counted exactly.
+
 For local development, create a `.env` file with your settings and run `npm start`.

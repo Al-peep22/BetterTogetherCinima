@@ -1,7 +1,8 @@
 (async () => {
   await App.init('story');
   const $ = (id) => document.getElementById(id);
-  const data = await App.api('/api/story');
+  let data = await App.api('/api/story');
+  let jarVisible = false;
 
   const byDate = (a, b) => a.date.localeCompare(b.date);
   const delBtn = (kind, id) => `<button type="button" class="del" data-del="${kind}:${App.esc(id)}" aria-label="Delete ${kind === 'photos' ? 'photo' : kind === 'notes' ? 'note' : 'moment'}" title="Delete">✕</button>`;
@@ -37,15 +38,15 @@
         <h3>${App.esc(e.title)}</h3>${e.text ? `<p>${App.esc(e.text)}</p>` : ''}</div></div></div>`).join('')
       : '<div class="empty">Start your timeline with a moment you never want to forget.</div>';
 
-    const notes = [...data.notes].sort((a, b) => byDate(b, a));
-    $('jar-count').textContent = notes.length
-      ? `${notes.length} ${notes.length === 1 ? 'note' : 'notes'} in the jar. Notes stay here to be enjoyed again.`
-      : 'The jar is waiting for its first note.';
+    const notes = [...data.notes].sort((a, b) => b.pulledAt.localeCompare(a.pulledAt));
+    const breakdown = data.pulledBy.map(({ name, count }) => `${App.esc(name)}: ${count}`).join('<br>');
+    $('jar-pulled').innerHTML = `<span class="pulled-details" tabindex="0">${data.pulledTotal} ${data.pulledTotal === 1 ? 'note' : 'notes'} pulled in total
+      <span class="pulled-breakdown">${breakdown}</span></span>`;
     $('notes').innerHTML = notes.length ? notes.map((n) => `
       <article class="note">${delBtn('notes', n.id)}<button type="button" class="note-open" data-open="${App.esc(n.id)}">
-        <div class="t-date">${App.formatDate(n.date)}</div>
-        ${n.title ? `<h3>${App.esc(n.title)}</h3>` : ''}<p>${App.esc(n.text)}</p><div class="from">— ${App.esc(n.author)}</div></button></article>`).join('')
-      : '<div class="empty" style="grid-column:1/-1">No notes yet. Write the first one for the jar.</div>';
+        <div class="t-date">Written ${App.formatDate(n.date)}<br>Pulled ${App.formatDate(n.pulledAt.slice(0, 10))}</div>
+        <h3>${App.esc(n.title || (n.kind === 'letter' ? 'A letter for you' : 'A note for you'))}</h3><p>${App.esc(n.text)}</p><div class="from">— ${App.esc(n.author)}</div></button></article>`).join('')
+      : '<div class="empty" style="grid-column:1/-1">Pulled notes and letters will become keepsakes here.</div>';
 
     const featured = shuffle(data.photos).slice(0, 6);
     for (let i = 0; i < 6; i++) {
@@ -59,6 +60,22 @@
   function renderGallery(list = shuffle(data.photos)) {
     $('gallery').innerHTML = list.length ? list.map((p) => photoCard(p, true)).join('')
       : '<div class="empty" style="grid-column:1/-1">Your photos will find a home here.</div>';
+  }
+
+  async function refreshJar() {
+    const jar = await App.api('/api/story/jar');
+    $('jar-count').innerHTML = `<p>Jar: ${App.esc(jar.overall.label)}</p>` +
+      jar.people.map(({ name, label }) => `<p>For ${App.esc(name)}: ${App.esc(label)}</p>`).join('');
+    $('jar-papers').style.setProperty('--jar-fill', `${[0, 12, 25, 50, 75, 96, 100][jar.overall.level]}%`);
+  }
+
+  async function updateVisibleJar() {
+    if (!jarVisible) return;
+    try { await refreshJar(); } catch (err) {
+      $('jar-count').textContent = 'Could not refresh the jar fullness.';
+      $('jar-papers').style.setProperty('--jar-fill', '0%');
+      App.toast(err.message);
+    }
   }
 
   let previousFocus;
@@ -86,8 +103,8 @@
       <div class="field"><label for="f-file">Photo (optional)</label><input id="f-file" type="file" accept="image/*"></div>` },
     notes: { title: 'Leave a little love', html: `
       <div class="row"><div class="field"><label for="f-kind">Type</label><select id="f-kind"><option value="note">Love note</option><option value="letter">Letter</option></select></div>
-      <div class="field"><label for="f-date">Date *</label><input id="f-date" type="date" required></div></div>
-      <div class="field"><label for="f-title">Title (optional)</label><input id="f-title"></div>
+      <div class="field"><label for="f-date">Date written *</label><input id="f-date" type="date" required></div></div>
+      <div class="field"><label for="f-title">Title *</label><input id="f-title" required></div>
       <div class="field"><label for="f-text">Message *</label><textarea id="f-text" style="min-height:180px" required></textarea></div>` },
     photos: { title: 'Add a photo', html: `
       <div class="field"><label for="f-file">Photo *</label><input id="f-file" type="file" accept="image/*" required></div>
@@ -109,10 +126,13 @@
         const file = $('f-file') && $('f-file').files[0];
         if (file) body.image = await App.resizeImage(file);
         const item = await App.api(`/api/story/${kind}`, 'POST', body);
-        data[kind].push(item);
+        if (kind !== 'notes') {
+          data[kind].push(item);
+          render();
+        }
         close();
-        render();
         App.toast('Saved');
+        if (kind === 'notes') await updateVisibleJar();
       } catch (err) {
         if (submit) submit.disabled = false;
         App.toast(err.message);
@@ -121,7 +141,7 @@
   }
 
   function showNote(n, drawn = false) {
-    open(`<div class="paper"><div class="t-date">${App.formatDate(n.date)}</div>
+    open(`<div class="paper"><div class="t-date">Written ${App.formatDate(n.date)}<br>Pulled ${App.formatDate(n.pulledAt.slice(0, 10))}</div>
       <h2>${App.esc(n.title || (n.kind === 'letter' ? 'A letter for you' : 'A note for you'))}</h2><p>${App.esc(n.text)}</p>
       <p class="from">— ${App.esc(n.author)}</p></div>
       <div class="actions"><button type="button" class="btn ghost" data-close>Close</button>${drawn ? '<button type="button" class="btn" data-add="notes">Add a note in return</button>' : ''}</div>`);
@@ -239,13 +259,40 @@
     <button type="button" class="btn ghost" data-add="notes">A note or letter</button>
     <button type="button" class="btn ghost" data-add="photos">A photo</button></div>
     <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button></div>`);
-  $('draw-note').onclick = () => {
-    if (!data.notes.length) {
-      open(`<h2>The jar is waiting</h2><p class="sub">Add the first note so there's a little love to discover.</p>
-        <div class="actions"><button type="button" class="btn ghost" data-close>Close</button><button type="button" class="btn" data-add="notes">Add a note</button></div>`);
+  $('show-jar').onclick = async () => {
+    if (jarVisible) {
+      jarVisible = false;
+      $('jar-count').hidden = true;
+      $('jar-papers').style.setProperty('--jar-fill', '0%');
+      $('show-jar').textContent = 'Show jar fullness';
+      $('show-jar').setAttribute('aria-expanded', 'false');
       return;
     }
-    showNote(data.notes[Math.floor(Math.random() * data.notes.length)], true);
+    try {
+      await refreshJar();
+      jarVisible = true;
+      $('jar-count').hidden = false;
+      $('show-jar').textContent = 'Hide jar fullness';
+      $('show-jar').setAttribute('aria-expanded', 'true');
+    } catch (err) { App.toast(err.message); }
+  };
+  $('draw-note').onclick = async () => {
+    const button = $('draw-note');
+    button.disabled = true;
+    try {
+      const note = await App.api('/api/story/notes/draw', 'POST');
+      data.notes.push(note);
+      data.pulledTotal++;
+      const person = data.pulledBy.find((entry) => entry.name === note.pulledBy);
+      if (person) person.count++;
+      render();
+      showNote(note, true);
+      await updateVisibleJar();
+    } catch (err) {
+      App.toast(err.message);
+    } finally {
+      button.disabled = false;
+    }
   };
   $('shuffle').onclick = () => renderGallery();
 
@@ -261,6 +308,7 @@
         await App.api(`/api/story/${kind}/${id}`, 'DELETE');
         data[kind] = data[kind].filter((x) => x.id !== id);
         render();
+        if (kind === 'notes') await updateVisibleJar();
       } catch (err) { App.toast(err.message); }
       return;
     }

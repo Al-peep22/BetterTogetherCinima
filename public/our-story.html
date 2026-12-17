@@ -46,13 +46,15 @@
     </section>
 
     <section class="jar-section" aria-labelledby="notes-h">
-      <div class="jar-art" aria-hidden="true"><div class="jar-lid"></div><div class="jar-glass"><i>sweet<br>notes</i></div></div>
+      <div class="jar-art" aria-hidden="true"><div class="jar-lid"></div><div class="jar-glass"><div class="jar-papers" id="jar-papers"></div><i>sweet<br>notes</i></div></div>
       <div class="jar-content">
         <p class="eyebrow">A LITTLE LOVE, JUST FOR YOU</p>
         <h2 id="notes-h">Our jar of notes</h2>
         <p>Pick a little note whenever you need a smile, then leave some love for next time.</p>
-        <div class="jar-actions"><button class="btn" id="draw-note">Pull a note</button><button class="btn ghost" data-add="notes">+ Add a note</button></div>
-        <p class="jar-hint" id="jar-count" aria-live="polite"></p>
+        <div class="jar-actions"><button class="btn" id="draw-note">Pull a note</button><button class="btn ghost" data-add="notes">+ Add a note</button>
+          <button class="btn ghost" id="show-jar" aria-expanded="false" aria-controls="jar-count">Show jar fullness</button></div>
+        <div class="jar-hint" id="jar-count" aria-live="polite" hidden></div>
+        <div class="jar-pulled" id="jar-pulled"></div>
       </div>
     </section>
     <div class="section-title"><h2>Notes &amp; letters</h2><span class="meta">Our keepsakes</span></div>
