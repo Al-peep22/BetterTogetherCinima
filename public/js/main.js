@@ -60,6 +60,16 @@ const App = {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   },
 
+  photoFilename(caption, date, contentType) {
+    const name = String(caption || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim()
+      .replace(/\s+/g, '-').replace(/[. -]+$/g, '') || 'photo';
+    const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
+    const formattedDate = parts ? `${parts[2]}-${parts[3]}-${parts[1]}` : 'undated';
+    const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+    const extension = extensions[contentType];
+    return `${name}_${formattedDate}${extension ? `.${extension}` : ''}`;
+  },
+
   average(movie) {
     const v = Object.values(movie.ratings || {});
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;

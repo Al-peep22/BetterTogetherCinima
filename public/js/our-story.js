@@ -3,6 +3,8 @@
   const $ = (id) => document.getElementById(id);
   let data = await App.api('/api/story');
   let jarVisible = false;
+  let activeGroup = '';
+  let galleryOrder = null;
 
   const byDate = (a, b) => a.date.localeCompare(b.date);
   const delBtn = (kind, id) => `<button type="button" class="del" data-del="${kind}:${App.esc(id)}" aria-label="Delete ${kind === 'photos' ? 'photo' : kind === 'notes' ? 'note' : 'moment'}" title="Delete">✕</button>`;
@@ -18,7 +20,10 @@
   }
 
   function photoCard(p, canDelete = false) {
-    return `<figure class="polaroid">${canDelete ? delBtn('photos', p.id) : ''}
+    const action = activeGroup
+      ? `<button type="button" class="del" data-remove-group-photo="${App.esc(p.id)}" aria-label="Remove photo from group" title="Remove from group">✕</button>`
+      : delBtn('photos', p.id);
+    return `<figure class="polaroid">${canDelete ? action : ''}
       <button type="button" class="photo-trigger" data-photo="${App.esc(p.id)}" aria-label="Open photo ${App.esc(p.caption || App.formatDate(p.date))}">
       <span class="photo-frame"><img src="${App.esc(p.image)}" alt="${App.esc(p.caption || 'A shared memory')}" style="${photoStyle(framing(p))}" loading="lazy"></span></button>
       <figcaption>${App.esc(p.caption || 'A little memory')}<small>${App.formatDate(p.date)}</small></figcaption></figure>`;
@@ -57,9 +62,36 @@
     renderGallery();
   }
 
-  function renderGallery(list = shuffle(data.photos)) {
+  function renderGallery() {
+    const active = data.photoGroups.find((group) => group.id === activeGroup);
+    if (activeGroup && !active) activeGroup = '';
+    $('photo-tabs').innerHTML = `<button type="button" class="photo-tab" data-group="" aria-pressed="${!activeGroup}">All</button>` +
+      data.photoGroups.map((group) => `<button type="button" class="photo-tab" data-group="${App.esc(group.id)}" aria-pressed="${group.id === activeGroup}">${App.esc(group.name)}</button>`).join('') +
+      '<button type="button" class="photo-tab photo-tab-new" id="new-group">+ New Group</button>';
+    $('photo-group-actions').innerHTML = activeGroup
+      ? '<button type="button" class="text-btn" id="manage-group">Add or remove photos</button><button type="button" class="text-btn" id="rename-group">Rename group</button><button type="button" class="text-btn" id="delete-group">Delete group</button>'
+      : '';
+    const photos = activeGroup ? data.photos.filter((photo) => (photo.groupIds || []).includes(activeGroup)) : data.photos;
+    const positions = galleryOrder && new Map(galleryOrder.map((id, index) => [id, index]));
+    const list = galleryOrder
+      ? [...photos].sort((a, b) => (positions.get(a.id) ?? galleryOrder.length) - (positions.get(b.id) ?? galleryOrder.length))
+      : photos;
     $('gallery').innerHTML = list.length ? list.map((p) => photoCard(p, true)).join('')
-      : '<div class="empty" style="grid-column:1/-1">Your photos will find a home here.</div>';
+      : `<div class="empty" style="grid-column:1/-1">${activeGroup ? 'This group is empty. Add photos to get started.' : 'Your photos will find a home here.'}</div>`;
+  }
+
+  function currentGroupIds(photo) {
+    return (photo.groupIds || []).filter((id) => data.photoGroups.some((group) => group.id === id));
+  }
+
+  function groupChoices(selected = []) {
+    if (!data.photoGroups.length) return '<p class="meta">Create a photo group to organize your photos.</p>';
+    return `<fieldset class="group-choices"><legend>Photo groups (also always in All)</legend>${data.photoGroups.map((group) => `
+      <label class="group-choice"><input type="checkbox" data-group-choice value="${App.esc(group.id)}" ${selected.includes(group.id) ? 'checked' : ''}>${App.esc(group.name)}</label>`).join('')}</fieldset>`;
+  }
+
+  function selectedGroups() {
+    return [...$('box').querySelectorAll('[data-group-choice]:checked')].map((input) => input.value);
   }
 
   async function refreshJar() {
@@ -113,13 +145,14 @@
   };
 
   function openForm(kind) {
-    open(`<h2>${forms[kind].title}</h2><form id="f">${forms[kind].html}
+    open(`<h2>${forms[kind].title}</h2><form id="f">${forms[kind].html}${kind === 'photos' ? groupChoices(activeGroup ? [activeGroup] : []) : ''}
       <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`);
     $('f-date').value = App.today();
     $('f').onsubmit = async (e) => {
       e.preventDefault();
       const v = (id) => ($(id) ? $(id).value : undefined);
       const body = { date: v('f-date'), title: v('f-title'), text: v('f-text'), kind: v('f-kind'), caption: v('f-caption') };
+      if (kind === 'photos') body.groupIds = selectedGroups();
       const submit = $('f').querySelector('button[type="submit"], button:not([type])');
       if (submit) submit.disabled = true;
       try {
@@ -162,10 +195,9 @@
         if (!response.ok) throw new Error('Download failed');
         const blob = await response.blob();
         const url = URL.createObjectURL(blob);
-        const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
         const link = document.createElement('a');
         link.href = url;
-        link.download = `better-together-photo${extensions[blob.type] ? `.${extensions[blob.type]}` : ''}`;
+        link.download = App.photoFilename(p.caption, p.date, blob.type);
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -193,6 +225,7 @@
       </div>
       <div class="field"><label for="photo-caption">Caption</label><input id="photo-caption" value="${App.esc(p.caption || '')}"></div>
       <div class="field"><label for="photo-date">Date *</label><input id="photo-date" type="date" value="${App.esc(p.date)}" required></div>
+      ${groupChoices(currentGroupIds(p))}
       <div class="actions photo-actions"><button type="button" class="btn ghost" id="photo-cancel">Cancel</button>
         <button type="submit" class="btn">Save changes</button></div></form>`);
     const crop = $('photo-crop');
@@ -233,7 +266,7 @@
     $('photo-edit-form').onsubmit = async (e) => {
       e.preventDefault();
       const form = e.currentTarget;
-      const body = { caption: $('photo-caption').value, date: $('photo-date').value, ...position };
+      const body = { caption: $('photo-caption').value, date: $('photo-date').value, groupIds: selectedGroups(), ...position };
       photoSaving = true;
       form.querySelectorAll('button, input').forEach((el) => { el.disabled = true; });
       try {
@@ -250,6 +283,69 @@
         photoSaving = false;
         form.querySelectorAll('button, input').forEach((el) => { el.disabled = false; });
         App.toast(error.message);
+      }
+    };
+  }
+
+  function groupForm(group) {
+    open(`<h2>${group ? 'Rename group' : 'New photo group'}</h2><form id="group-form">
+      <div class="field"><label for="group-name">Group name *</label><input id="group-name" maxlength="80" required value="${App.esc(group ? group.name : '')}"></div>
+      <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`);
+    $('group-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const submit = form.querySelector('button:not([type])');
+      submit.disabled = true;
+      try {
+        const saved = await App.api(group ? `/api/story/photo-groups/${encodeURIComponent(group.id)}` : '/api/story/photo-groups',
+          group ? 'PUT' : 'POST', { name: $('group-name').value });
+        if (group) data.photoGroups = data.photoGroups.map((entry) => entry.id === saved.id ? saved : entry);
+        else data.photoGroups.push(saved);
+        activeGroup = saved.id;
+        renderGallery();
+        close();
+        $('photo-tabs').querySelector('[aria-pressed="true"]').focus();
+        App.toast(group ? 'Group renamed' : 'Group created');
+      } catch (err) {
+        submit.disabled = false;
+        App.toast(err.message);
+      }
+    };
+  }
+
+  function manageGroup(group) {
+    open(`<h2>Photos in ${App.esc(group.name)}</h2>
+      <p class="meta">Select photos for this group. All photos stay in All.</p>
+      <form id="group-photos-form"><div class="group-photo-list">${data.photos.length ? data.photos.map((photo) => `
+        <label class="group-photo-choice"><img src="${App.esc(photo.image)}" alt="" loading="lazy">
+        <span><input type="checkbox" data-group-photo value="${App.esc(photo.id)}" ${currentGroupIds(photo).includes(group.id) ? 'checked' : ''}>
+        ${App.esc(photo.caption || App.formatDate(photo.date) || 'Photo')}</span></label>`).join('') : '<p class="meta">Add photos to the collection first.</p>'}</div>
+      <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save changes</button></div></form>`);
+    $('group-photos-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const choices = [...form.querySelectorAll('[data-group-photo]')];
+      photoSaving = true;
+      form.querySelectorAll('button, input').forEach((el) => { el.disabled = true; });
+      try {
+        for (const choice of choices) {
+          const photo = data.photos.find((item) => item.id === choice.value);
+          const ids = currentGroupIds(photo);
+          if (choice.checked === ids.includes(group.id)) continue;
+          const groupIds = choice.checked ? [...ids, group.id] : ids.filter((id) => id !== group.id);
+          const updated = await App.api(`/api/story/photos/${encodeURIComponent(photo.id)}`, 'PUT', { groupIds });
+          data.photos = data.photos.map((item) => item.id === updated.id ? updated : item);
+        }
+        photoSaving = false;
+        renderGallery();
+        close();
+        $('manage-group').focus();
+        App.toast('Group photos updated');
+      } catch (err) {
+        photoSaving = false;
+        form.querySelectorAll('button, input').forEach((el) => { el.disabled = false; });
+        renderGallery();
+        App.toast(`Some changes may have been saved. ${err.message}`);
       }
     };
   }
@@ -294,9 +390,49 @@
       button.disabled = false;
     }
   };
-  $('shuffle').onclick = () => renderGallery();
+  $('shuffle').onclick = () => {
+    galleryOrder = shuffle(data.photos).map((photo) => photo.id);
+    renderGallery();
+  };
 
   document.addEventListener('click', async (e) => {
+    const tab = e.target.closest('[data-group]');
+    if (tab) {
+      activeGroup = tab.dataset.group;
+      renderGallery();
+      [...$('photo-tabs').querySelectorAll('[data-group]')].find((button) => button.dataset.group === activeGroup).focus();
+      return;
+    }
+    if (e.target.closest('#new-group')) { groupForm(); return; }
+    if (e.target.closest('#rename-group')) { groupForm(data.photoGroups.find((group) => group.id === activeGroup)); return; }
+    if (e.target.closest('#manage-group')) { manageGroup(data.photoGroups.find((group) => group.id === activeGroup)); return; }
+    if (e.target.closest('#delete-group')) {
+      const group = data.photoGroups.find((entry) => entry.id === activeGroup);
+      if (!confirm(`Delete the group "${group.name}"? Its photos will remain in All.`)) return;
+      try {
+        await App.api(`/api/story/photo-groups/${encodeURIComponent(group.id)}`, 'DELETE');
+        data.photoGroups = data.photoGroups.filter((entry) => entry.id !== group.id);
+        activeGroup = '';
+        renderGallery();
+        $('photo-tabs').querySelector('[data-group=""]').focus();
+        App.toast('Group deleted; photos remain in All');
+      } catch (err) { App.toast(err.message); }
+      return;
+    }
+    const removePhoto = e.target.closest('[data-remove-group-photo]');
+    if (removePhoto) {
+      const photo = data.photos.find((entry) => entry.id === removePhoto.dataset.removeGroupPhoto);
+      removePhoto.disabled = true;
+      try {
+        const updated = await App.api(`/api/story/photos/${encodeURIComponent(photo.id)}`, 'PUT',
+          { groupIds: currentGroupIds(photo).filter((id) => id !== activeGroup) });
+        data.photos = data.photos.map((entry) => entry.id === updated.id ? updated : entry);
+        renderGallery();
+        $('manage-group').focus();
+        App.toast('Removed from group; photo remains in All');
+      } catch (err) { removePhoto.disabled = false; App.toast(err.message); }
+      return;
+    }
     const add = e.target.closest('[data-add]');
     if (add) { openForm(add.dataset.add); return; }
     if (e.target.closest('[data-close]')) { close(); return; }

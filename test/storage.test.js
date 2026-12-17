@@ -130,6 +130,51 @@ test('local file mode retains movies, story entries and private photos across re
   assert.equal((await request(server, original.photo.image, { cookie })).status, 404);
 });
 
+test('photo groups organize existing and new photos without deleting them from All', { timeout: 30000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'better-together-groups-'));
+  let server;
+  t.after(async () => { await stop(server); fs.rmSync(dir, { recursive: true, force: true }); });
+  const env = environment(dir);
+  server = await start(env);
+  const first = await login(server, 'First', 'first-password');
+  const second = await login(server, 'Second', 'second-password');
+  const call = (route, method, body, cookie = first) => request(server, route, { cookie, method, body });
+  assert.equal((await request(server, '/api/story/photo-groups', { method: 'POST', body: { name: 'No' } })).status, 401);
+  assert.equal((await call('/api/story/photo-groups', 'POST', { name: ' ' })).status, 400);
+  assert.equal((await call('/api/story/photo-groups', 'POST', { name: 'a'.repeat(81) })).status, 400);
+  const one = (await call('/api/story/photo-groups', 'POST', { name: '  Trips  ' })).body;
+  const two = (await call('/api/story/photo-groups', 'POST', { name: 'Favorites' }, second)).body;
+  assert.equal(one.name, 'Trips');
+  let story = (await request(server, '/api/story', { cookie: second })).body;
+  assert.deepEqual(story.photoGroups.map((group) => group.name), ['Trips', 'Favorites']);
+  assert.deepEqual(story.photos, []);
+  const photoBody = { date: '2025-01-02', caption: 'Beach', image: 'data:image/png;base64,aGVsbG8=' };
+  assert.equal((await call('/api/story/photos', 'POST', { ...photoBody, groupIds: ['missing'] })).status, 400);
+  const photo = (await call('/api/story/photos', 'POST', { ...photoBody, groupIds: [one.id, two.id] })).body;
+  assert.deepEqual(photo.groupIds, [one.id, two.id]);
+  const oldPhoto = (await call('/api/story/photos', 'POST', photoBody)).body;
+  assert.deepEqual(oldPhoto.groupIds, []);
+  const photoUrl = `/api/story/photos/${oldPhoto.id}`;
+  assert.equal((await call(photoUrl, 'PUT', { groupIds: [one.id, one.id] })).status, 400);
+  assert.equal((await call(photoUrl, 'PUT', { groupIds: 'wrong' })).status, 400);
+  assert.deepEqual((await call(photoUrl, 'PUT', { groupIds: [one.id] })).body.groupIds, [one.id]);
+  assert.deepEqual((await call(`/api/story/photos/${photo.id}`, 'PUT', { groupIds: [two.id] })).body.groupIds, [two.id]);
+  assert.equal((await call(`/api/story/photo-groups/${one.id}`, 'PUT', { name: ' Adventures ' })).body.name, 'Adventures');
+  await stop(server);
+  server = await start(env);
+  const cookie = await login(server, 'First', 'first-password');
+  story = (await request(server, '/api/story', { cookie })).body;
+  assert.deepEqual(story.photoGroups.map((group) => group.name), ['Adventures', 'Favorites']);
+  assert.deepEqual(story.photos.find((entry) => entry.id === oldPhoto.id).groupIds, [one.id]);
+  assert.equal((await call(`/api/story/photo-groups/${two.id}`, 'DELETE', undefined, cookie)).status, 200);
+  story = (await request(server, '/api/story', { cookie })).body;
+  assert.equal(story.photos.length, 2);
+  assert.deepEqual(story.photos.find((entry) => entry.id === photo.id).groupIds, []);
+  assert.deepEqual((await request(server, photo.image, { cookie })).body, Buffer.from('hello'));
+  assert.equal((await call(`/api/story/photo-groups/${two.id}`, 'DELETE', undefined, cookie)).status, 404);
+  assert.equal((await call(photoUrl, 'PUT', { groupIds: [two.id] }, cookie)).status, 400);
+});
+
 test('notes stay hidden until pulled by the other person and pulls survive deletion and restart', { timeout: 30000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'better-together-jar-'));
   let server;
@@ -273,6 +318,15 @@ test('date formatting preserves year and month precision', () => {
   assert.equal(app.watchSummary({ type: 'show', watchedDate: '2020-06', finishedDate: '' }), 'Ongoing');
 });
 
+test('downloaded photo names use a safe caption and month-day-year date', () => {
+  const source = fs.readFileSync(path.join(root, 'public', 'js', 'main.js'), 'utf8');
+  const app = vm.runInNewContext(`${source}\nApp`);
+  assert.equal(app.photoFilename('The Caption', '2025-01-03', 'image/jpeg'), 'The-Caption_01-03-2025.jpg');
+  assert.equal(app.photoFilename('  A / lovely: day?  ', '2024-12-31', 'image/png'), 'A-lovely-day_12-31-2024.png');
+  assert.equal(app.photoFilename('', '2024-02-29', 'image/webp'), 'photo_02-29-2024.webp');
+  assert.equal(app.photoFilename('...', '', 'image/gif'), 'photo_undated.gif');
+});
+
 test('movie cards show each person’s rating without exposing reviews', () => {
   const source = fs.readFileSync(path.join(root, 'public', 'js', 'main.js'), 'utf8');
   const app = vm.runInNewContext(`${source}\nApp`);
@@ -310,6 +364,10 @@ test('MongoDB imports, persists, edits and deletes all content and photos', { sk
   const localEnv = environment(dir);
   server = await start(localEnv);
   const original = await populate(server);
+  const group = (await request(server, '/api/story/photo-groups', { cookie: original.cookie, method: 'POST', body: { name: 'Trips' } })).body;
+  assert.equal((await request(server, `/api/story/photos/${original.photo.id}`, {
+    cookie: original.cookie, method: 'PUT', body: { groupIds: [group.id] },
+  })).status, 200);
   await stop(server);
   const mongoEnv = environment(dir, mongoUri, dbName);
   await execFileAsync(process.execPath, ['migrate-mongo.js'], { cwd: root, env: mongoEnv });
@@ -318,19 +376,25 @@ test('MongoDB imports, persists, edits and deletes all content and photos', { sk
   await client.connect();
   const db = client.db(dbName);
   assert.equal(await db.collection('movies').countDocuments(), 1);
-  assert.equal(await db.collection('story_entries').countDocuments(), 3);
+  assert.equal(await db.collection('story_entries').countDocuments(), 4);
   assert.deepEqual((await db.collection('story_entries').findOne({ id: original.photo.id })).imageData, Buffer.from('hello'));
   const photoFile = path.join(dir, 'uploads', path.basename(original.photo.image));
   fs.renameSync(photoFile, `${photoFile}.missing`);
   try {
     await assert.rejects(execFileAsync(process.execPath, ['migrate-mongo.js'], { cwd: root, env: mongoEnv }), /referenced image is missing/);
-    assert.equal(await db.collection('story_entries').countDocuments(), 3);
+    assert.equal(await db.collection('story_entries').countDocuments(), 4);
   } finally {
     fs.renameSync(`${photoFile}.missing`, photoFile);
   }
   server = await start(mongoEnv);
   const first = await login(server, 'First', 'first-password');
   const second = await login(server, 'Second', 'second-password');
+  const imported = (await request(server, '/api/story', { cookie: first })).body;
+  assert.equal(imported.photoGroups[0].name, 'Trips');
+  assert.deepEqual(imported.photos[0].groupIds, [group.id]);
+  assert.equal((await request(server, `/api/story/photo-groups/${group.id}`, {
+    cookie: first, method: 'PUT', body: { name: 'Adventures' },
+  })).body.name, 'Adventures');
   assert.deepEqual((await request(server, '/api/story', { cookie: second })).body.notes, []);
   const drawn = await request(server, '/api/story/notes/draw', { cookie: second, method: 'POST' });
   assert.equal(drawn.body.id, original.note.id);

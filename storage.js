@@ -9,7 +9,7 @@ const uploadsDir = process.env.DATA_DIR
   : path.join(__dirname, 'public', 'uploads');
 const moviesFile = path.join(dataDir, 'movies.json');
 const storyFile = path.join(dataDir, 'story.json');
-const kinds = ['events', 'notes', 'photos'];
+const kinds = ['events', 'notes', 'photos', 'photoGroups'];
 const imageName = /^[a-f0-9-]+\.(?:png|jpg|webp|gif)$/i;
 
 function readJson(file, fallback) {
@@ -24,7 +24,7 @@ function createFileStorage() {
     fs.copyFileSync(sourceMoviesFile, moviesFile);
   }
   const movies = () => readJson(moviesFile, []);
-  const story = () => ({ events: [], notes: [], photos: [], ...readJson(storyFile, {}) });
+  const story = () => ({ events: [], notes: [], photos: [], photoGroups: [], ...readJson(storyFile, {}) });
   const save = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2));
   return {
     async getMovies() { return movies(); },
@@ -63,6 +63,14 @@ function createFileStorage() {
       Object.assign(item, changes);
       save(storyFile, data);
       return item;
+    },
+    async updatePhotoGroup(id, name) {
+      const data = story();
+      const group = data.photoGroups.find((entry) => entry.id === id);
+      if (!group) return null;
+      group.name = name;
+      save(storyFile, data);
+      return group;
     },
     async drawNote(user) {
       const data = story();
@@ -144,7 +152,7 @@ function createMongoStorage(db) {
     },
     async deleteMovie(id) { return (await movies.deleteOne({ id })).deletedCount === 1; },
     async getStory() {
-      const result = { events: [], notes: [], photos: [] };
+      const result = { events: [], notes: [], photos: [], photoGroups: [] };
       const entries = await story.find({}, { projection: { imageData: 0 } }).sort({ _id: 1 }).toArray();
       for (const entry of entries) {
         if (!kinds.includes(entry.section)) throw new Error('Unknown story section in database.');
@@ -160,6 +168,14 @@ function createMongoStorage(db) {
         { section: 'photos', id },
         { $set: changes },
         { returnDocument: 'after', projection: { imageData: 0 } },
+      );
+      return doc ? cleanStory(doc) : null;
+    },
+    async updatePhotoGroup(id, name) {
+      const doc = await story.findOneAndUpdate(
+        { section: 'photoGroups', id },
+        { $set: { name } },
+        { returnDocument: 'after' },
       );
       return doc ? cleanStory(doc) : null;
     },

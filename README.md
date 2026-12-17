@@ -37,7 +37,9 @@ Movie and show cards display each person's rating. Select a card to view its det
 
 Watched dates are optional. Enter `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` for a movie's watched date or a show's start and finish dates. A show without a finish date is shown as ongoing. When editing a show with a previously saved watched date, you can choose to use it as its start or finish date; otherwise it is kept unassigned.
 
-On Our Story, open a photo to download it or edit its caption, date, and framing. Drag the preview or use the position and zoom controls. Downloads contain the full stored image, not just the framed view.
+On Our Story, open a photo to download it or edit its caption, date, and framing. Drag the preview or use the position and zoom controls. Downloads contain the full stored image, not just the framed view, and use the caption and date as their filename (for example, `The-Caption_01-03-2025.jpg`).
+
+The photo collection's **All** tab contains every photo. Use **New Group** to create an album, then choose **Add or remove photos** to organize existing pictures; photos can belong to multiple groups. You can also choose groups when adding or editing a photo. Removing a photo from a group or deleting a group does not delete the photo from All.
 
 Notes and letters remain hidden until the other person pulls them. Previously saved notes without a pull date also start in the jar. Pulled keepsakes show their written date and their pull date (recorded in UTC); deleting one removes its contents but preserves its contribution to the lifetime pull counter. Select **Show jar fullness** for an estimate of the whole jar and of the notes available to each person; fewer than 10 are counted exactly.
 

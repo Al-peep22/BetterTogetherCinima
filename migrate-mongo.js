@@ -27,7 +27,7 @@ async function main() {
   if (!fs.existsSync(moviesFile) && !fs.existsSync(storyFile)) {
     throw new ImportError('No movie or story data file was found in DATA_DIR.');
   }
-  const kinds = ['events', 'notes', 'photos'];
+  const kinds = ['events', 'notes', 'photos', 'photoGroups'];
   if (!Array.isArray(movies) || kinds.some((kind) => story[kind] !== undefined && !Array.isArray(story[kind]))) {
     throw new ImportError('The source data files have an invalid format.');
   }

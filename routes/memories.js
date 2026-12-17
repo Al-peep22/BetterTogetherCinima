@@ -34,6 +34,10 @@ function fullness(count) {
 
 router.get('/', async (req, res) => {
   const data = await getStorage().getStory();
+  const groups = new Set(data.photoGroups.map((group) => group.id));
+  data.photos = data.photos.map((photo) => ({
+    ...photo, groupIds: (photo.groupIds || []).filter((id) => groups.has(id)),
+  }));
   const pulled = data.notes.filter((note) => note.pulledAt);
   res.json({
     ...data,
@@ -60,6 +64,38 @@ router.post('/notes/draw', async (req, res) => {
   res.json(note);
 });
 
+function groupName(name) {
+  return typeof name === 'string' && name.trim().length > 0 && name.trim().length <= 80 ? name.trim() : null;
+}
+
+async function validGroupIds(groupIds) {
+  if (!Array.isArray(groupIds) || groupIds.some((id) => typeof id !== 'string')) return false;
+  const { photoGroups } = await getStorage().getStory();
+  const ids = new Set(photoGroups.map((group) => group.id));
+  return new Set(groupIds).size === groupIds.length && groupIds.every((id) => ids.has(id));
+}
+
+router.post('/photo-groups', async (req, res) => {
+  const name = groupName(req.body && req.body.name);
+  if (!name) return res.status(400).json({ error: 'Enter a group name of 1 to 80 characters.' });
+  const group = { id: crypto.randomUUID(), name };
+  await getStorage().addStory('photoGroups', group);
+  res.status(201).json(group);
+});
+
+router.put('/photo-groups/:id', async (req, res) => {
+  const name = groupName(req.body && req.body.name);
+  if (!name) return res.status(400).json({ error: 'Enter a group name of 1 to 80 characters.' });
+  const group = await getStorage().updatePhotoGroup(req.params.id, name);
+  if (!group) return res.status(404).json({ error: 'Group not found.' });
+  res.json(group);
+});
+
+router.delete('/photo-groups/:id', async (req, res) => {
+  if (!await getStorage().deleteStory('photoGroups', req.params.id)) return res.status(404).json({ error: 'Group not found.' });
+  res.json({ ok: true });
+});
+
 router.post('/:kind', async (req, res) => {
   const kind = req.params.kind;
   if (!KINDS.includes(kind)) return res.status(404).json({ error: 'Unknown section.' });
@@ -83,6 +119,8 @@ router.post('/:kind', async (req, res) => {
     if (!item.text) return res.status(400).json({ error: 'Write something first.' });
   } else {
     item.caption = String(b.caption || '').trim();
+    if (b.groupIds !== undefined && !await validGroupIds(b.groupIds)) return res.status(400).json({ error: 'Choose valid photo groups.' });
+    item.groupIds = b.groupIds || [];
     image = parseImage(b.image);
     if (!image) return res.status(400).json({ error: 'A valid image is required.' });
     item.image = `/uploads/${image.name}`;
@@ -102,6 +140,10 @@ router.put('/photos/:id', async (req, res) => {
   if (b.caption !== undefined) {
     if (typeof b.caption !== 'string') return res.status(400).json({ error: 'Caption must be text.' });
     changes.caption = b.caption.trim();
+  }
+  if (b.groupIds !== undefined) {
+    if (!await validGroupIds(b.groupIds)) return res.status(400).json({ error: 'Choose valid photo groups.' });
+    changes.groupIds = b.groupIds;
   }
   for (const [key, min, max] of [['positionX', 0, 100], ['positionY', 0, 100], ['zoom', 1, 3]]) {
     if (b[key] !== undefined) {
