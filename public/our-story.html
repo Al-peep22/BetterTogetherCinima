@@ -44,6 +44,7 @@
       <p class="section-intro">The big days, the little days, and everything in between.</p>
       <div class="timeline-controls">
         <button type="button" class="btn ghost" id="toggle-timeline" aria-expanded="false" aria-controls="timeline">Show timeline</button>
+        <button type="button" class="btn ghost" id="toggle-timeline-photos" aria-pressed="false" aria-controls="timeline" hidden>Include collection photos</button>
         <button type="button" class="btn ghost" id="open-all-moments" hidden>Open all memories</button>
         <button type="button" class="btn ghost" id="hide-all-moments" hidden>Hide all memories</button>
       </div>
@@ -59,10 +60,10 @@
         <div class="jar-actions"><button class="btn" id="draw-note">Pull a note</button><button class="btn ghost" data-add="notes">+ Add a note</button>
           <button class="btn ghost" id="show-jar" aria-expanded="false" aria-controls="jar-count">Show jar fullness</button></div>
         <div class="jar-hint" id="jar-count" aria-live="polite" hidden></div>
-        <div class="jar-pulled" id="jar-pulled"></div>
       </div>
     </section>
     <div class="section-title"><h2>Notes &amp; letters</h2><span class="meta">Our keepsakes</span></div>
+    <div class="jar-pulled" id="jar-pulled"></div>
     <div class="notes" id="notes"></div>
 
     <section aria-labelledby="photos-h">

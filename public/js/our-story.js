@@ -5,7 +5,10 @@
   let jarVisible = false;
   let activeGroup = '';
   let galleryOrder = null;
+  let includeTimelinePhotos = false;
   const expandedMoments = new Set();
+  const slides = new Map();
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const byDate = (a, b) => a.date.localeCompare(b.date);
   const delBtn = (kind, id) => `<button type="button" class="del" data-del="${kind}:${App.esc(id)}" aria-label="Delete ${kind === 'photos' ? 'photo' : kind === 'notes' ? 'note' : 'moment'}" title="Delete">✕</button>`;
@@ -35,6 +38,67 @@
     return legacy.concat((event.photoIds || []).map((id) => data.photos.find((photo) => photo.id === id)).filter(Boolean));
   }
 
+  function slideState(id) {
+    if (!slides.has(id)) slides.set(id, { index: 0, paused: reducedMotion.matches, lastChanged: Date.now() });
+    return slides.get(id);
+  }
+
+  const timelineKey = (entry) => `${entry.kind}:${entry.item.id}`;
+
+  function renderTimeline() {
+    const groups = App.timelineGroups(data.events, data.photos, includeTimelinePhotos);
+    const visibleKeys = new Set(groups.flatMap(([, entries]) => entries.map(timelineKey)));
+    expandedMoments.forEach((key) => { if (!visibleKeys.has(key)) expandedMoments.delete(key); });
+    $('timeline').innerHTML = groups.length ? groups.map(([date, entries]) => {
+      let selected = false;
+      entries.forEach((entry) => {
+        const key = timelineKey(entry);
+        if (expandedMoments.has(key)) {
+          if (selected) expandedMoments.delete(key);
+          else selected = true;
+        }
+      });
+      const buttons = entries.map((entry) => {
+        const key = timelineKey(entry);
+        const title = entry.kind === 'event' ? entry.item.title : (entry.item.caption || 'A little memory');
+        const cardId = `timeline-card-${encodeURIComponent(key)}`;
+        return `<button type="button" class="t-dot" data-moment-toggle="${App.esc(key)}" aria-label="${entry.kind === 'event' ? 'Memory' : 'Photo'}: ${App.esc(title)}, ${App.esc(App.formatDate(date))}" aria-controls="${App.esc(cardId)}" aria-expanded="${expandedMoments.has(key)}"></button>`;
+      }).join('');
+      const cards = entries.map((entry) => {
+        const e = entry.item;
+        const key = timelineKey(entry);
+        const cardId = `timeline-card-${encodeURIComponent(key)}`;
+        const expanded = expandedMoments.has(key);
+        if (entry.kind === 'photo') {
+          const title = e.caption || 'A little memory';
+          return `<div class="t-card" id="${App.esc(cardId)}" ${expanded ? '' : 'hidden'}>
+            <div class="moment-cover"><button type="button" class="moment-cover-trigger" data-photo="${App.esc(e.id)}" aria-label="Open photo ${App.esc(title)}">
+            <img class="moment-slide-layer is-active" src="${App.esc(e.image)}" alt="" loading="lazy"></button></div>
+            <button type="button" class="moment-trigger" data-photo="${App.esc(e.id)}"><span class="in"><span class="t-date">${App.formatDate(e.date)}</span>
+            <span class="moment-title">${App.esc(title)}</span></span></button></div>`;
+        }
+        const photos = momentPhotos(e);
+        const slide = slideState(e.id);
+        slide.index = photos.length ? slide.index % photos.length : 0;
+        const cover = photos[slide.index];
+        return `<div class="t-card" data-moment-card="${App.esc(e.id)}" id="${App.esc(cardId)}" ${expanded ? '' : 'hidden'}>${delBtn('events', e.id)}
+          ${cover ? `<div class="moment-cover"><button type="button" class="moment-cover-trigger" data-moment="${App.esc(e.id)}" aria-label="Open ${App.esc(e.title)}">
+            <img class="moment-slide-layer is-active" src="${App.esc(cover.image)}" alt="" loading="lazy">
+            ${photos.length > 1 ? `<img class="moment-slide-layer" src="${App.esc(cover.image)}" alt="" loading="lazy">` : ''}</button>
+            ${photos.length > 1 ? `<button type="button" class="moment-arrow moment-arrow-prev" data-slide-step="-1" aria-label="Previous photo for ${App.esc(e.title)}">‹</button>
+            <button type="button" class="moment-arrow moment-arrow-next" data-slide-step="1" aria-label="Next photo for ${App.esc(e.title)}">›</button>
+            <button type="button" class="moment-pause" data-slide-pause aria-label="${slide.paused ? 'Play' : 'Pause'} slideshow for ${App.esc(e.title)}" title="${slide.paused ? 'Play' : 'Pause'} slideshow">${slide.paused ? '▶' : 'Ⅱ'}</button>
+            <span class="moment-slide-count" aria-hidden="true">${slide.index + 1} / ${photos.length}</span>` : ''}</div>` : ''}
+          <button type="button" class="moment-trigger" data-moment="${App.esc(e.id)}">
+          <span class="in"><span class="t-date">${App.formatDate(e.date)}</span>
+          <span class="moment-title">${App.esc(e.title)}</span></span></button></div>`;
+      }).join('');
+      return `<div class="t-item"><div class="t-marker"><span class="t-marker-date">${App.formatDate(date)}</span><div class="t-dots">${buttons}</div></div>${cards}</div>`;
+    }).join('')
+      : '<div class="empty">Start your timeline with a moment you never want to forget.</div>';
+    $('open-all-moments').disabled = $('hide-all-moments').disabled = !groups.length;
+  }
+
   function render() {
     const events = [...data.events].sort(byDate);
     $('together').textContent = events.length ? (() => {
@@ -42,21 +106,7 @@
       const days = Math.floor((Date.now() - new Date(y, m - 1, d)) / 864e5);
       return days >= 0 ? `${days.toLocaleString()} days since our story began` : '';
     })() : '';
-
-    $('timeline').innerHTML = events.length ? events.map((e) => {
-      const cover = momentPhotos(e)[0];
-      const cardId = `moment-card-${encodeURIComponent(e.id)}`;
-      const expanded = expandedMoments.has(e.id);
-      return `<div class="t-item"><div class="t-marker"><span class="t-marker-date">${App.formatDate(e.date)}</span>
-        <button type="button" class="t-dot" data-moment-toggle="${App.esc(e.id)}" aria-label="Memory: ${App.esc(e.title)}, ${App.esc(App.formatDate(e.date))}" aria-controls="${App.esc(cardId)}" aria-expanded="${expanded}"></button></div>
-        <div class="t-card" id="${App.esc(cardId)}" ${expanded ? '' : 'hidden'}>${delBtn('events', e.id)}
-        <button type="button" class="moment-trigger" data-moment="${App.esc(e.id)}">
-        ${cover ? `<img src="${App.esc(cover.image)}" alt="" loading="lazy">` : ''}
-        <span class="in"><span class="t-date">${App.formatDate(e.date)}</span>
-        <span class="moment-title">${App.esc(e.title)}</span>${e.text ? `<span class="moment-preview">${App.esc(e.text)}</span>` : ''}</span></button></div></div>`;
-    }).join('')
-      : '<div class="empty">Start your timeline with a moment you never want to forget.</div>';
-    $('open-all-moments').disabled = $('hide-all-moments').disabled = !events.length;
+    renderTimeline();
 
     const notes = [...data.notes].sort((a, b) => b.pulledAt.localeCompare(a.pulledAt));
     const breakdown = data.pulledBy.map(({ name, count }) => `${App.esc(name)}: ${count}`).join('<br>');
@@ -76,6 +126,33 @@
     }
     renderGallery();
   }
+
+  function advanceSlide(card, step) {
+    const event = data.events.find((item) => item.id === card.dataset.momentCard);
+    const photos = momentPhotos(event);
+    if (photos.length < 2) return;
+    const slide = slideState(event.id);
+    slide.index = (slide.index + step + photos.length) % photos.length;
+    slide.lastChanged = Date.now();
+    const current = card.querySelector('.moment-slide-layer.is-active');
+    const next = card.querySelector('.moment-slide-layer:not(.is-active)');
+    next.src = photos[slide.index].image;
+    next.classList.add('is-active');
+    current.classList.remove('is-active');
+    card.querySelector('.moment-slide-count').textContent = `${slide.index + 1} / ${photos.length}`;
+  }
+
+  setInterval(() => {
+    if (document.hidden || $('timeline').hidden || $('modal').classList.contains('show')) return;
+    $('timeline').querySelectorAll('.t-card:not([hidden])[data-moment-card]').forEach((card) => {
+      if (!card.querySelector('[data-slide-step]')) return;
+      const slide = slideState(card.dataset.momentCard);
+      if (!slide.paused && Date.now() - slide.lastChanged >= 7000) advanceSlide(card, 1);
+    });
+  }, 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) slides.forEach((slide) => { slide.lastChanged = Date.now(); });
+  });
 
   function renderGallery() {
     const active = data.photoGroups.find((group) => group.id === activeGroup);
@@ -109,6 +186,41 @@
     return [...$('box').querySelectorAll('[data-group-choice]:checked')].map((input) => input.value);
   }
 
+  function photoPicker(prefix) {
+    return `<div class="photo-filters">
+      <div class="field"><label for="${prefix}-search">Search captions</label><input id="${prefix}-search" type="search" placeholder="Search photos"></div>
+      <div class="field"><label for="${prefix}-date-filter">Photo date</label><input id="${prefix}-date-filter" type="date"></div>
+      <div class="field"><label for="${prefix}-group-filter">Photo group</label><select id="${prefix}-group-filter"><option value="">All groups</option>
+        ${data.photoGroups.map((group) => `<option value="${App.esc(group.id)}">${App.esc(group.name)}</option>`).join('')}</select></div>
+      </div><p class="meta photo-picker-count" id="${prefix}-count" role="status"></p><div class="group-photo-list" id="${prefix}-photo-list"></div>`;
+  }
+
+  function setupPhotoPicker(prefix, selected) {
+    const list = $(`${prefix}-photo-list`);
+    const refresh = () => {
+      const photos = App.filterPhotos(data.photos, {
+        query: $(`${prefix}-search`).value, date: $(`${prefix}-date-filter`).value, groupId: $(`${prefix}-group-filter`).value,
+      });
+      $(`${prefix}-count`).textContent = `${photos.length} shown · ${selected.size} selected`;
+      list.innerHTML = photos.length ? photos.map((photo) => `
+        <label class="group-photo-choice"><img src="${App.esc(photo.image)}" alt="" loading="lazy">
+        <span><input type="checkbox" data-picker-photo value="${App.esc(photo.id)}" ${selected.has(photo.id) ? 'checked' : ''}>
+        ${App.esc(photo.caption || App.formatDate(photo.date) || 'Photo')}</span></label>`).join('')
+        : `<p class="meta">${data.photos.length ? 'No photos match these filters.' : 'No photos in the collection yet.'}</p>`;
+    };
+    list.onchange = (e) => {
+      if (!e.target.matches('[data-picker-photo]')) return;
+      if (e.target.checked) selected.add(e.target.value);
+      else selected.delete(e.target.value);
+      $(`${prefix}-count`).textContent = `${list.querySelectorAll('[data-picker-photo]').length} shown · ${selected.size} selected`;
+    };
+    $(`${prefix}-search`).oninput = refresh;
+    $(`${prefix}-date-filter`).oninput = refresh;
+    $(`${prefix}-group-filter`).onchange = refresh;
+    refresh();
+    return refresh;
+  }
+
   async function refreshJar() {
     const jar = await App.api('/api/story/jar');
     $('jar-count').innerHTML = `<p>Jar: ${App.esc(jar.overall.label)}</p>` +
@@ -137,6 +249,7 @@
   const close = () => {
     if (photoSaving) return;
     $('modal').classList.remove('show');
+    slides.forEach((slide) => { slide.lastChanged = Date.now(); });
     if (previousFocus && previousFocus.isConnected) previousFocus.focus();
   };
   $('modal').onclick = (e) => { if (e.target === $('modal')) close(); };
@@ -225,26 +338,14 @@
       <div class="field"><label for="moment-files">Upload new photos</label><input id="moment-files" type="file" accept="image/*" multiple>
         <p class="meta">New photos are also added to All with this moment's title and date.</p>
         <p class="meta" id="moment-pending" aria-live="polite"></p><button type="button" class="text-btn" id="moment-clear-files" hidden>Clear selected uploads</button></div>
-      <fieldset class="group-choices"><legend>Choose photos already in All</legend><div class="group-photo-list" id="moment-photo-list"></div></fieldset>
+      <fieldset class="group-choices"><legend>Choose photos already in All</legend>${photoPicker('moment')}</fieldset>
       <p class="meta" id="moment-save-status" role="status"></p>
       <div class="actions"><button type="button" class="btn ghost" id="moment-cancel">Cancel</button><button type="submit" class="btn">Save moment</button></div></form>`);
 
-    const refreshChoices = () => {
-      $('moment-photo-list').innerHTML = data.photos.length ? data.photos.map((photo) => `
-        <label class="group-photo-choice"><img src="${App.esc(photo.image)}" alt="" loading="lazy">
-        <span><input type="checkbox" data-moment-photo value="${App.esc(photo.id)}" ${selected.has(photo.id) ? 'checked' : ''}>
-        ${App.esc(photo.caption || App.formatDate(photo.date) || 'Photo')}</span></label>`).join('')
-        : '<p class="meta">No photos in the collection yet.</p>';
-    };
+    const refreshChoices = setupPhotoPicker('moment', selected);
     const refreshPending = () => {
       $('moment-pending').textContent = pendingFiles.length ? `${pendingFiles.length} ${pendingFiles.length === 1 ? 'photo' : 'photos'} ready to upload` : '';
       $('moment-clear-files').hidden = !pendingFiles.length;
-    };
-    refreshChoices();
-    $('moment-photo-list').onchange = (e) => {
-      if (!e.target.matches('[data-moment-photo]')) return;
-      if (e.target.checked) selected.add(e.target.value);
-      else selected.delete(e.target.value);
     };
     $('moment-files').onchange = (e) => {
       pendingFiles.push(...e.target.files);
@@ -262,7 +363,7 @@
       const body = { title, date, text: $('moment-text').value, photoIds: [] };
       if ($('moment-legacy')) body.showLegacyImage = $('moment-legacy').checked;
       photoSaving = true;
-      form.querySelectorAll('button, input, textarea').forEach((el) => { el.disabled = true; });
+      form.querySelectorAll('button, input, textarea, select').forEach((el) => { el.disabled = true; });
       try {
         while (pendingFiles.length) {
           $('moment-save-status').textContent = `Uploading photos (${pendingFiles.length} remaining)...`;
@@ -288,15 +389,16 @@
         else data.events.push(saved);
         photoSaving = false;
         render();
-        const selector = expandedMoments.has(saved.id) ? '[data-moment]' : '[data-moment-toggle]';
-        const key = expandedMoments.has(saved.id) ? 'moment' : 'momentToggle';
+        const isExpanded = expandedMoments.has(`event:${saved.id}`);
+        const selector = isExpanded ? '[data-moment]' : '[data-moment-toggle]';
+        const key = isExpanded ? 'moment' : 'momentToggle';
         previousFocus = $('timeline').hidden ? $('toggle-timeline')
-          : [...$('timeline').querySelectorAll(selector)].find((button) => button.dataset[key] === saved.id) || $('toggle-timeline');
+          : [...$('timeline').querySelectorAll(selector)].find((button) => button.dataset[key] === (isExpanded ? saved.id : `event:${saved.id}`)) || $('toggle-timeline');
         showMoment(saved);
         App.toast(event ? 'Moment updated' : 'Moment saved');
       } catch (err) {
         photoSaving = false;
-        form.querySelectorAll('button, input, textarea').forEach((el) => { el.disabled = false; });
+        form.querySelectorAll('button, input, textarea, select').forEach((el) => { el.disabled = false; });
         refreshChoices();
         render();
         $('moment-save-status').textContent = `${err.message}${uploaded.length ? ' Uploaded photos remain in All and are selected here for retry.' : ''}`;
@@ -447,25 +549,22 @@
   }
 
   function manageGroup(group) {
+    const selected = new Set(data.photos.filter((photo) => currentGroupIds(photo).includes(group.id)).map((photo) => photo.id));
     open(`<h2>Photos in ${App.esc(group.name)}</h2>
       <p class="meta">Select photos for this group. All photos stay in All.</p>
-      <form id="group-photos-form"><div class="group-photo-list">${data.photos.length ? data.photos.map((photo) => `
-        <label class="group-photo-choice"><img src="${App.esc(photo.image)}" alt="" loading="lazy">
-        <span><input type="checkbox" data-group-photo value="${App.esc(photo.id)}" ${currentGroupIds(photo).includes(group.id) ? 'checked' : ''}>
-        ${App.esc(photo.caption || App.formatDate(photo.date) || 'Photo')}</span></label>`).join('') : '<p class="meta">Add photos to the collection first.</p>'}</div>
+      <form id="group-photos-form">${photoPicker('group')}
       <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save changes</button></div></form>`);
+    const refreshChoices = setupPhotoPicker('group', selected);
     $('group-photos-form').onsubmit = async (e) => {
       e.preventDefault();
       const form = e.currentTarget;
-      const choices = [...form.querySelectorAll('[data-group-photo]')];
       photoSaving = true;
-      form.querySelectorAll('button, input').forEach((el) => { el.disabled = true; });
+      form.querySelectorAll('button, input, select').forEach((el) => { el.disabled = true; });
       try {
-        for (const choice of choices) {
-          const photo = data.photos.find((item) => item.id === choice.value);
+        for (const photo of data.photos) {
           const ids = currentGroupIds(photo);
-          if (choice.checked === ids.includes(group.id)) continue;
-          const groupIds = choice.checked ? [...ids, group.id] : ids.filter((id) => id !== group.id);
+          if (selected.has(photo.id) === ids.includes(group.id)) continue;
+          const groupIds = selected.has(photo.id) ? [...ids, group.id] : ids.filter((id) => id !== group.id);
           const updated = await App.api(`/api/story/photos/${encodeURIComponent(photo.id)}`, 'PUT', { groupIds });
           data.photos = data.photos.map((item) => item.id === updated.id ? updated : item);
         }
@@ -476,7 +575,8 @@
         App.toast('Group photos updated');
       } catch (err) {
         photoSaving = false;
-        form.querySelectorAll('button, input').forEach((el) => { el.disabled = false; });
+        form.querySelectorAll('button, input, select').forEach((el) => { el.disabled = false; });
+        refreshChoices();
         renderGallery();
         App.toast(`Some changes may have been saved. ${err.message}`);
       }
@@ -485,22 +585,40 @@
 
   function setMomentExpanded(button, expanded) {
     const id = button.dataset.momentToggle;
+    if (expanded) {
+      button.closest('.t-item').querySelectorAll('[data-moment-toggle][aria-expanded="true"]').forEach((other) => {
+        if (other !== button) setMomentExpanded(other, false);
+      });
+    }
     if (expanded) expandedMoments.add(id);
     else expandedMoments.delete(id);
+    const card = $(button.getAttribute('aria-controls'));
+    if (expanded && card.dataset.momentCard) slideState(card.dataset.momentCard).lastChanged = Date.now();
     button.setAttribute('aria-expanded', String(expanded));
-    button.closest('.t-item').querySelector('.t-card').hidden = !expanded;
+    card.hidden = !expanded;
   }
 
   $('toggle-timeline').onclick = () => {
     const visible = $('timeline').hidden;
     $('timeline').hidden = !visible;
+    $('toggle-timeline-photos').hidden = !visible;
     $('open-all-moments').hidden = !visible;
     $('hide-all-moments').hidden = !visible;
     $('toggle-timeline').setAttribute('aria-expanded', String(visible));
     $('toggle-timeline').textContent = visible ? 'Close timeline' : 'Show timeline';
+    if (visible) slides.forEach((slide) => { slide.lastChanged = Date.now(); });
+  };
+  $('toggle-timeline-photos').onclick = () => {
+    includeTimelinePhotos = !includeTimelinePhotos;
+    $('toggle-timeline-photos').setAttribute('aria-pressed', String(includeTimelinePhotos));
+    $('toggle-timeline-photos').textContent = includeTimelinePhotos ? 'Exclude collection photos' : 'Include collection photos';
+    renderTimeline();
   };
   $('open-all-moments').onclick = () => {
-    $('timeline').querySelectorAll('[data-moment-toggle]').forEach((button) => setMomentExpanded(button, true));
+    $('timeline').querySelectorAll('.t-item').forEach((group) => {
+      const button = group.querySelector('[data-moment-toggle][aria-expanded="true"]') || group.querySelector('[data-moment-toggle]');
+      setMomentExpanded(button, true);
+    });
   };
   $('hide-all-moments').onclick = () => {
     $('timeline').querySelectorAll('[data-moment-toggle]').forEach((button) => setMomentExpanded(button, false));
@@ -552,6 +670,21 @@
   };
 
   document.addEventListener('click', async (e) => {
+    const slideButton = e.target.closest('[data-slide-step]');
+    if (slideButton) { advanceSlide(slideButton.closest('[data-moment-card]'), Number(slideButton.dataset.slideStep)); return; }
+    const pauseButton = e.target.closest('[data-slide-pause]');
+    if (pauseButton) {
+      const card = pauseButton.closest('[data-moment-card]');
+      const event = data.events.find((item) => item.id === card.dataset.momentCard);
+      const slide = slideState(event.id);
+      slide.paused = !slide.paused;
+      slide.lastChanged = Date.now();
+      const action = slide.paused ? 'Play' : 'Pause';
+      pauseButton.setAttribute('aria-label', `${action} slideshow for ${event.title}`);
+      pauseButton.title = `${action} slideshow`;
+      pauseButton.textContent = slide.paused ? '▶' : 'Ⅱ';
+      return;
+    }
     const marker = e.target.closest('[data-moment-toggle]');
     if (marker) { setMomentExpanded(marker, marker.getAttribute('aria-expanded') !== 'true'); return; }
     const tab = e.target.closest('[data-group]');
@@ -601,7 +734,7 @@
       try {
         await App.api(`/api/story/${kind}/${id}`, 'DELETE');
         data[kind] = data[kind].filter((x) => x.id !== id);
-        if (kind === 'events') expandedMoments.delete(id);
+        if (kind === 'events') { expandedMoments.delete(`event:${id}`); slides.delete(id); }
         render();
         if (kind === 'events') $('toggle-timeline').focus();
         if (kind === 'notes') await updateVisibleJar();

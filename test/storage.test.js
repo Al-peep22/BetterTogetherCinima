@@ -378,6 +378,42 @@ test('downloaded photo names use a safe caption and month-day-year date', () => 
   assert.equal(app.photoFilename('...', '', 'image/gif'), 'photo_undated.gif');
 });
 
+test('photo search combines caption, date and group filters', () => {
+  const source = fs.readFileSync(path.join(root, 'public', 'js', 'main.js'), 'utf8');
+  const app = vm.runInNewContext(`${source}\nApp`);
+  const photos = [
+    { id: 'one', caption: 'Beach Day', date: '2024-06-01', groupIds: ['trips'] },
+    { id: 'two', caption: 'Beach sunset', date: '2024-06-02', groupIds: ['trips', 'favorites'] },
+    { id: 'three', caption: 'Dinner', date: '2024-06-01' },
+  ];
+  assert.deepEqual(Array.from(app.filterPhotos(photos, { query: ' BEACH ' }), (photo) => photo.id), ['one', 'two']);
+  assert.deepEqual(Array.from(app.filterPhotos(photos, { date: '2024-06-01', groupId: 'trips' }), (photo) => photo.id), ['one']);
+  assert.deepEqual(Array.from(app.filterPhotos(photos, { query: 'beach', groupId: 'favorites', date: '2024-06-02' }), (photo) => photo.id), ['two']);
+  assert.equal(app.filterPhotos(photos, { query: 'missing' }).length, 0);
+});
+
+test('timeline groups standalone photos by date without duplicating linked images', () => {
+  const source = fs.readFileSync(path.join(root, 'public', 'js', 'main.js'), 'utf8');
+  const app = vm.runInNewContext(`${source}\nApp`);
+  const photos = [
+    { id: 'linked', date: '2024-01-02', image: '/linked' },
+    { id: 'legacy', date: '2024-01-02', image: '/legacy' },
+    { id: 'hidden-legacy', date: '2024-01-03', image: '/hidden' },
+    { id: 'free', date: '2024-01-02', image: '/free' },
+  ];
+  const events = [
+    { id: 'one', date: '2024-01-02', photoIds: ['linked'], image: '/legacy' },
+    { id: 'two', date: '2024-01-02', image: '/hidden', showLegacyImage: false },
+  ];
+  const describe = (include) => Array.from(app.timelineGroups(events, photos, include), ([date, entries]) =>
+    [date, Array.from(entries, (entry) => `${entry.kind}:${entry.item.id}`)]);
+  assert.deepEqual(describe(false), [['2024-01-02', ['event:one', 'event:two']]]);
+  assert.deepEqual(describe(true), [
+    ['2024-01-02', ['event:one', 'event:two', 'photo:free']],
+    ['2024-01-03', ['photo:hidden-legacy']],
+  ]);
+});
+
 test('movie cards show each person’s rating without exposing reviews', () => {
   const source = fs.readFileSync(path.join(root, 'public', 'js', 'main.js'), 'utf8');
   const app = vm.runInNewContext(`${source}\nApp`);

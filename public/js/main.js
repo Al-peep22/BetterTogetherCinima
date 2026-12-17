@@ -70,6 +70,31 @@ const App = {
     return `${name}_${formattedDate}${extension ? `.${extension}` : ''}`;
   },
 
+  filterPhotos(photos, { query = '', date = '', groupId = '' } = {}) {
+    const search = query.trim().toLocaleLowerCase();
+    return photos.filter((photo) =>
+      (!search || (photo.caption || '').toLocaleLowerCase().includes(search)) &&
+      (!date || photo.date === date) &&
+      (!groupId || (photo.groupIds || []).includes(groupId)));
+  },
+
+  timelineGroups(events, photos, includePhotos) {
+    const entries = events.map((event) => ({ kind: 'event', item: event, date: event.date }));
+    if (includePhotos) {
+      const linkedIds = new Set(events.flatMap((event) => event.photoIds || []));
+      const legacyImages = new Set(events.filter((event) => event.image && event.showLegacyImage !== false).map((event) => event.image));
+      photos.filter((photo) => !linkedIds.has(photo.id) && !legacyImages.has(photo.image))
+        .forEach((photo) => entries.push({ kind: 'photo', item: photo, date: photo.date }));
+    }
+    entries.sort((a, b) => a.date.localeCompare(b.date));
+    const groups = new Map();
+    entries.forEach((entry) => {
+      if (!groups.has(entry.date)) groups.set(entry.date, []);
+      groups.get(entry.date).push(entry);
+    });
+    return [...groups.entries()];
+  },
+
   average(movie) {
     const v = Object.values(movie.ratings || {});
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;

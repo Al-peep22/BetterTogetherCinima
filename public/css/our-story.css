@@ -54,20 +54,30 @@ button.photo-placeholder { cursor: pointer; }
 .t-item:nth-child(even) { margin-left: 50%; padding: 0 0 36px 36px; }
 .t-marker { position: relative; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-right: -47px; }
 .t-item:nth-child(even) .t-marker { flex-direction: row-reverse; margin-left: -47px; margin-right: 0; }
+.t-dots { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.t-item:nth-child(even) .t-dots { justify-content: flex-start; }
 .t-marker-date { color: #806b4e; font-size: .8rem; }
 .t-dot { position: relative; flex: 0 0 22px; width: 22px; height: 22px; padding: 0; background: var(--bg); border: 2px solid #718b6d; border-radius: 50%; cursor: pointer; }
-.t-dot::after { content: ''; position: absolute; inset: -11px; }
+.t-dot::after { content: ''; position: absolute; inset: -4px; }
 .t-dot:hover, .t-dot[aria-expanded="true"] { background: #718b6d; box-shadow: inset 0 0 0 4px var(--bg); }
 .t-dot:focus-visible { outline: 3px solid #344638; outline-offset: 3px; }
 .t-card { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; box-shadow: var(--shadow); }
 .t-card:not([hidden]) { margin-top: 12px; }
-.t-card img { width: 100%; max-height: 280px; object-fit: cover; }
 .t-card .in { display: block; padding: 18px; }
-.t-card > .del { position: absolute; z-index: 1; top: 8px; right: 8px; background: rgba(255,250,240,.9); border-radius: 50%; width: 30px; height: 30px; }
+.t-card > .del { position: absolute; z-index: 3; top: 8px; right: 8px; background: rgba(255,250,240,.9); border-radius: 50%; width: 30px; height: 30px; }
+.moment-cover { position: relative; }
+.moment-cover-trigger { display: block; position: relative; width: 100%; aspect-ratio: 16 / 10; max-height: 280px; padding: 0; border: 0; background: #e5e3d6; overflow: hidden; cursor: pointer; }
+.moment-slide-layer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; }
+.moment-slide-layer.is-active { opacity: 1; }
+.moment-arrow, .moment-pause, .moment-slide-count { position: absolute; z-index: 2; border: 0; background: rgba(35,45,35,.75); color: #fff; }
+.moment-arrow { top: 50%; transform: translateY(-50%); width: 38px; height: 42px; font-size: 1.8rem; cursor: pointer; }
+.moment-arrow-prev { left: 0; border-radius: 0 5px 5px 0; }
+.moment-arrow-next { right: 0; border-radius: 5px 0 0 5px; }
+.moment-pause { left: 8px; bottom: 8px; min-width: 34px; min-height: 34px; border-radius: 50%; cursor: pointer; }
+.moment-slide-count { right: 8px; bottom: 8px; padding: 4px 8px; border-radius: 12px; font-size: .75rem; }
 .moment-trigger { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .moment-trigger:hover .moment-title { text-decoration: underline; }
 .moment-title { display: block; font-family: Georgia, serif; font-size: 1.25rem; font-weight: bold; margin: 4px 0 6px; padding-right: 22px; overflow-wrap: anywhere; }
-.moment-preview { display: block; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .moment-story { white-space: pre-wrap; overflow-wrap: anywhere; }
 .moment-photo { margin-top: 18px; text-align: center; }
 .moment-photo img { max-height: 55vh; margin: 0 auto; object-fit: contain; }
@@ -90,7 +100,7 @@ button.photo-placeholder { cursor: pointer; }
 .jar-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 .jar-hint { font-size: .82rem; }
 .jar-hint p { margin-top: 5px; }
-.jar-pulled { margin-top: 12px; color: #66745f; font-size: .85rem; }
+.jar-pulled { margin: -4px 0 16px; color: #66745f; font-size: .85rem; }
 .pulled-details { position: relative; display: inline-block; cursor: help; text-decoration: underline dotted; }
 .pulled-details .pulled-breakdown { display: none; position: absolute; z-index: 2; left: 0; bottom: 100%; min-width: 180px; padding: 8px 10px; text-align: left; text-decoration: none; background: #fffaf0; border: 1px solid var(--line); box-shadow: var(--shadow); }
 .pulled-details:hover .pulled-breakdown, .pulled-details:focus .pulled-breakdown { display: block; }
@@ -112,6 +122,9 @@ button.photo-placeholder { cursor: pointer; }
 .group-choices legend { color: var(--muted); font-size: .85rem; margin-bottom: 6px; }
 .group-choice { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--text); }
 .group-choice input, .group-photo-choice input { width: auto; margin: 0; accent-color: var(--rose); }
+.photo-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.photo-filters .field { margin-bottom: 4px; min-width: 0; }
+.photo-picker-count { margin: 5px 0 8px; }
 .group-photo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; max-height: 45vh; overflow-y: auto; padding: 3px; }
 .group-photo-choice { display: flex; flex-direction: column; gap: 5px; padding: 7px; border: 1px solid var(--line); background: var(--bg2); color: var(--text); overflow-wrap: anywhere; cursor: pointer; }
 .group-photo-choice img { width: 100%; aspect-ratio: 1; object-fit: cover; }
@@ -130,6 +143,9 @@ button.photo-placeholder { cursor: pointer; }
 .memory-choices { display: grid; gap: 10px; }
 .memory-choices .btn { justify-content: center; }
 .story-page .empty { background: rgba(255, 250, 240, .45); }
+@media (prefers-reduced-motion: reduce) {
+  .moment-slide-layer { transition: none; }
+}
 @media (max-width: 720px) {
   .story-header { align-items: start; flex-direction: column; }
   .scrapbook { padding-inline: 5%; }
@@ -145,6 +161,7 @@ button.photo-placeholder { cursor: pointer; }
   .timeline::before { left: 12px; }
   .t-item, .t-item:nth-child(even) { width: 100%; margin: 0; padding: 0 0 28px 40px; }
   .t-item .t-marker, .t-item:nth-child(even) .t-marker { flex-direction: row-reverse; margin-left: -39px; margin-right: 0; }
+  .t-item .t-dots, .t-item:nth-child(even) .t-dots { justify-content: flex-start; }
   .jar-section { flex-direction: column; text-align: center; gap: 24px; }
   .jar-actions { justify-content: center; }
 }
