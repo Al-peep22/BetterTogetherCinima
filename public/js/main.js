@@ -81,8 +81,8 @@ const App = {
 
   posterHtml(m) {
     return m.poster
-      ? `<img src="${App.esc(m.poster)}" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode('${m.type === 'show' ? '📺' : '🎬'}'))">`
-      : (m.type === 'show' ? '📺' : '🎬');
+      ? `<img src="${App.esc(m.poster)}" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode('No poster'))">`
+      : 'No poster';
   },
 
   // Shrinks a chosen photo in the browser so uploads stay small.
@@ -107,18 +107,18 @@ const App = {
     const me = await App.api('/api/auth/me');
     App.user = me.user;
     App.users = me.users;
-    const links = [['index', '/index.html', '🏠', 'Home'], ['movies', '/movies.html', '🎬', 'Our List'], ['add', '/add.html', '➕', 'Add More'], ['story', '/our-story.html', '💞', 'Our Story']];
+    const links = [['index', '/index.html', 'Home'], ['movies', '/movies.html', 'Our List'], ['add', '/add.html', 'Add More'], ['story', '/our-story.html', 'Our Story']];
     const main = document.querySelector('main');
     if (main) main.id = 'main';
     document.body.insertAdjacentHTML('afterbegin', '<a class="skip-link" href="#main">Skip to content</a>');
-    document.body.insertAdjacentHTML('beforeend', `<button class="to-top" id="toTop" aria-label="Back to top" title="Back to top">↑</button><footer class="footer">♥ Made for two</footer>`);
+    document.body.insertAdjacentHTML('beforeend', `<button class="to-top" id="toTop" aria-label="Back to top" title="Back to top">↑</button><footer class="footer">Made for two</footer>`);
     document.getElementById('toTop').onclick = () => window.scrollTo({ top: 0 });
     addEventListener('scroll', () => document.getElementById('toTop').classList.toggle('show', scrollY > 500), { passive: true });
     document.getElementById('nav').outerHTML = `
       <nav class="nav" id="nav" aria-label="Main"><div class="nav-inner">
-        <a class="brand" href="/index.html">♥ Better Together</a>
+        <a class="brand" href="/index.html">Better Together</a>
         <button class="nav-toggle" aria-label="Menu">☰</button>
-        <div class="nav-links">${links.map(([k, h, i, l]) => `<a href="${h}" class="${k === page ? 'active' : ''}" ${k === page ? 'aria-current="page"' : ''}><span class="ico" aria-hidden="true">${i}</span>${l}</a>`).join('')}</div>
+        <div class="nav-links">${links.map(([k, h, l]) => `<a href="${h}" class="${k === page ? 'active' : ''}" ${k === page ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</div>
         <div class="nav-user"><span>${App.esc(App.user)}</span><button class="btn ghost small" id="logout">Sign out</button></div>
       </div></nav>`;
     const nav = document.getElementById('nav');

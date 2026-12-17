@@ -56,6 +56,14 @@ function createFileStorage() {
         throw error;
       }
     },
+    async updatePhoto(id, changes) {
+      const data = story();
+      const item = data.photos.find((photo) => photo.id === id);
+      if (!item) return null;
+      Object.assign(item, changes);
+      save(storyFile, data);
+      return item;
+    },
     async deleteStory(kind, id) {
       const data = story();
       const item = data[kind].find((entry) => entry.id === id);
@@ -130,6 +138,14 @@ function createMongoStorage(db) {
     },
     async addStory(kind, item, image) {
       await story.insertOne({ ...item, section: kind, ...(image ? { imageData: image.data, imageContentType: image.contentType } : {}) });
+    },
+    async updatePhoto(id, changes) {
+      const doc = await story.findOneAndUpdate(
+        { section: 'photos', id },
+        { $set: changes },
+        { returnDocument: 'after', projection: { imageData: 0 } },
+      );
+      return doc ? cleanStory(doc) : null;
     },
     async deleteStory(kind, id) {
       return (await story.deleteOne({ section: kind, id })).deletedCount === 1;

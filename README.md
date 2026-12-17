@@ -37,4 +37,6 @@ Movie and show cards display each person's rating. Select a card to view its det
 
 Watched dates are optional. Enter `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` for a movie's watched date or a show's start and finish dates. A show without a finish date is shown as ongoing. When editing a show with a previously saved watched date, you can choose to use it as its start or finish date; otherwise it is kept unassigned.
 
+On Our Story, open a photo to download it or edit its caption, date, and framing. Drag the preview or use the position and zoom controls. Downloads contain the full stored image, not just the framed view.
+
 For local development, create a `.env` file with your settings and run `npm start`.

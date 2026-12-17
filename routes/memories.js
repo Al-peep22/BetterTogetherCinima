@@ -12,7 +12,11 @@ function parseImage(dataUrl) {
   return { name: `${crypto.randomUUID()}.${ext}`, data: Buffer.from(m[2], 'base64'), contentType: `image/${ext === 'jpg' ? 'jpeg' : ext}` };
 }
 
-const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+const isDate = (s) => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s) || s.startsWith('0000-')) return false;
+  const date = new Date(`${s}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === s;
+};
 
 router.use(requireAuth);
 
@@ -47,6 +51,31 @@ router.post('/:kind', async (req, res) => {
 
   await getStorage().addStory(kind, item, image);
   res.status(201).json(item);
+});
+
+router.put('/photos/:id', async (req, res) => {
+  const b = req.body || {};
+  const changes = {};
+  if (b.date !== undefined) {
+    if (!isDate(b.date)) return res.status(400).json({ error: 'A valid date is required.' });
+    changes.date = b.date;
+  }
+  if (b.caption !== undefined) {
+    if (typeof b.caption !== 'string') return res.status(400).json({ error: 'Caption must be text.' });
+    changes.caption = b.caption.trim();
+  }
+  for (const [key, min, max] of [['positionX', 0, 100], ['positionY', 0, 100], ['zoom', 1, 3]]) {
+    if (b[key] !== undefined) {
+      if (typeof b[key] !== 'number' || !Number.isFinite(b[key]) || b[key] < min || b[key] > max) {
+        return res.status(400).json({ error: `Invalid ${key}.` });
+      }
+      changes[key] = b[key];
+    }
+  }
+  if (!Object.keys(changes).length) return res.status(400).json({ error: 'Provide a photo change.' });
+  const photo = await getStorage().updatePhoto(req.params.id, changes);
+  if (!photo) return res.status(404).json({ error: 'Photo not found.' });
+  res.json(photo);
 });
 
 router.delete('/:kind/:id', async (req, res) => {

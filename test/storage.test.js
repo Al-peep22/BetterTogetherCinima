@@ -101,6 +101,19 @@ test('local file mode retains movies, story entries and private photos across re
   server = await start(env);
   const original = await populate(server);
   assert.equal((await request(server, original.photo.image)).status, 401);
+  const photoUrl = `/api/story/photos/${original.photo.id}`;
+  const edited = await request(server, photoUrl, { cookie: original.cookie, method: 'PUT', body: {
+    caption: '  Updated memory  ', date: '2024-02-29', positionX: 0, positionY: 100, zoom: 2.2,
+  } });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.caption, 'Updated memory');
+  assert.equal(edited.body.image, original.photo.image);
+  assert.deepEqual([edited.body.positionX, edited.body.positionY, edited.body.zoom], [0, 100, 2.2]);
+  for (const invalid of [{ date: '2023-02-29' }, { positionX: -1 }, { positionY: '50' }, { zoom: 3.1 }, { caption: 42 }, {}]) {
+    assert.equal((await request(server, photoUrl, { cookie: original.cookie, method: 'PUT', body: invalid })).status, 400);
+  }
+  assert.equal((await request(server, `/api/story/photos/${original.note.id}`, { cookie: original.cookie, method: 'PUT', body: { caption: 'No' } })).status, 404);
+  assert.equal((await request(server, photoUrl, { method: 'PUT', body: { caption: 'No' } })).status, 401);
   await stop(server);
   server = await start(env);
   const cookie = await login(server, 'First', 'first-password');
@@ -109,6 +122,9 @@ test('local file mode retains movies, story entries and private photos across re
   const story = await request(server, '/api/story', { cookie });
   assert.equal(story.body.notes[0].text, 'Sweet note');
   assert.equal(story.body.events[0].title, 'Day out');
+  assert.equal(story.body.photos[0].caption, 'Updated memory');
+  assert.equal(story.body.photos[0].date, '2024-02-29');
+  assert.deepEqual([story.body.photos[0].positionX, story.body.photos[0].positionY, story.body.photos[0].zoom], [0, 100, 2.2]);
   assert.deepEqual((await request(server, original.photo.image, { cookie })).body, Buffer.from('hello'));
   assert.equal((await request(server, `/api/story/photos/${original.photo.id}`, { cookie, method: 'DELETE' })).status, 200);
   assert.equal((await request(server, original.photo.image, { cookie })).status, 404);
@@ -207,6 +223,13 @@ test('movie cards show each person’s rating without exposing reviews', () => {
   assert.match(unrated, /Not rated/);
 });
 
+test('missing posters use a text fallback', () => {
+  const source = fs.readFileSync(path.join(root, 'public', 'js', 'main.js'), 'utf8');
+  const app = vm.runInNewContext(`${source}\nApp`);
+  assert.equal(app.posterHtml({ type: 'show', poster: '' }), 'No poster');
+  assert.match(app.posterHtml({ type: 'movie', poster: '/missing.png' }), /createTextNode\('No poster'\)/);
+});
+
 test('MongoDB imports, persists, edits and deletes all content and photos', { skip: !mongoUri, timeout: 60000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'better-together-mongo-'));
   const dbName = `better_together_test_${randomUUID().replace(/-/g, '')}`;
@@ -245,6 +268,13 @@ test('MongoDB imports, persists, edits and deletes all content and photos', { sk
   assert.equal((await request(server, original.photo.image)).status, 401);
   assert.deepEqual((await request(server, original.photo.image, { cookie: first })).body, Buffer.from('hello'));
   assert.deepEqual((await request(server, original.event.image, { cookie: first })).body, Buffer.from('world'));
+  const photoEdit = await request(server, `/api/story/photos/${original.photo.id}`, {
+    cookie: first, method: 'PUT', body: { date: '2024-02-29', caption: 'Mongo photo', positionX: 15, positionY: 80, zoom: 2 },
+  });
+  assert.equal(photoEdit.status, 200);
+  assert.equal(photoEdit.body.caption, 'Mongo photo');
+  assert.equal(photoEdit.body.imageData, undefined);
+  assert.deepEqual((await db.collection('story_entries').findOne({ id: original.photo.id })).imageData, Buffer.from('hello'));
   const ratings = await Promise.all([
     request(server, `/api/movies/${original.movie.id}/rating`, { cookie: first, method: 'PUT', body: { score: 7, review: 'First view' } }),
     request(server, `/api/movies/${original.movie.id}/rating`, { cookie: second, method: 'PUT', body: { score: 9, review: 'Second view' } }),
@@ -267,7 +297,11 @@ test('MongoDB imports, persists, edits and deletes all content and photos', { sk
   await stop(server);
   server = await start(mongoEnv);
   const cookie = await login(server, 'First', 'first-password');
-  assert.equal((await request(server, '/api/story', { cookie })).body.photos.length, 2);
+  const restoredPhotos = (await request(server, '/api/story', { cookie })).body.photos;
+  assert.equal(restoredPhotos.length, 2);
+  const restoredPhoto = restoredPhotos.find((photo) => photo.id === original.photo.id);
+  assert.deepEqual([restoredPhoto.caption, restoredPhoto.date, restoredPhoto.positionX, restoredPhoto.positionY, restoredPhoto.zoom], ['Mongo photo', '2024-02-29', 15, 80, 2]);
+  assert.deepEqual((await request(server, original.photo.image, { cookie })).body, Buffer.from('hello'));
   assert.equal((await request(server, '/api/movies', { cookie })).body.find((item) => item.id === original.movie.id).reviews.Second, 'Second view');
   assert.deepEqual((await request(server, added.body.image, { cookie })).body, Buffer.from('new'));
   assert.equal((await request(server, `/api/story/photos/${added.body.id}`, { cookie, method: 'DELETE' })).status, 200);

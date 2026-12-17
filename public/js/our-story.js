@@ -7,10 +7,19 @@
   const delBtn = (kind, id) => `<button type="button" class="del" data-del="${kind}:${App.esc(id)}" aria-label="Delete ${kind === 'photos' ? 'photo' : kind === 'notes' ? 'note' : 'moment'}" title="Delete">✕</button>`;
   const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
+  function framing(p) {
+    const value = (n, min, max, fallback) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max ? n : fallback;
+    return { positionX: value(p.positionX, 0, 100, 50), positionY: value(p.positionY, 0, 100, 50), zoom: value(p.zoom, 1, 3, 1) };
+  }
+
+  function photoStyle({ positionX, positionY, zoom }) {
+    return `width:${zoom * 100}%;height:${zoom * 100}%;left:${(1 - zoom) * positionX}%;top:${(1 - zoom) * positionY}%;object-position:${positionX}% ${positionY}%`;
+  }
+
   function photoCard(p, canDelete = false) {
     return `<figure class="polaroid">${canDelete ? delBtn('photos', p.id) : ''}
       <button type="button" class="photo-trigger" data-photo="${App.esc(p.id)}" aria-label="Open photo ${App.esc(p.caption || App.formatDate(p.date))}">
-      <img src="${App.esc(p.image)}" alt="${App.esc(p.caption || 'A shared memory')}" loading="lazy"></button>
+      <span class="photo-frame"><img src="${App.esc(p.image)}" alt="${App.esc(p.caption || 'A shared memory')}" style="${photoStyle(framing(p))}" loading="lazy"></span></button>
       <figcaption>${App.esc(p.caption || 'A little memory')}<small>${App.formatDate(p.date)}</small></figcaption></figure>`;
   }
 
@@ -19,7 +28,7 @@
     $('together').textContent = events.length ? (() => {
       const [y, m, d] = events[0].date.split('-').map(Number);
       const days = Math.floor((Date.now() - new Date(y, m - 1, d)) / 864e5);
-      return days >= 0 ? `${days.toLocaleString()} days since our story began ♥` : '';
+      return days >= 0 ? `${days.toLocaleString()} days since our story began` : '';
     })() : '';
 
     $('timeline').innerHTML = events.length ? events.map((e) => `
@@ -38,7 +47,7 @@
         ${n.title ? `<h3>${App.esc(n.title)}</h3>` : ''}<p>${App.esc(n.text)}</p><div class="from">— ${App.esc(n.author)}</div></button></article>`).join('')
       : '<div class="empty" style="grid-column:1/-1">No notes yet. Write the first one for the jar.</div>';
 
-    const featured = data.photos.slice(-6).reverse();
+    const featured = shuffle(data.photos).slice(0, 6);
     for (let i = 0; i < 6; i++) {
       $(`scrap-${i}`).innerHTML = featured[i] ? photoCard(featured[i]) : `
         <figure class="polaroid"><button type="button" class="photo-placeholder" data-add="photos" aria-label="Add a photo">+</button>
@@ -53,6 +62,7 @@
   }
 
   let previousFocus;
+  let photoSaving = false;
   const open = (html) => {
     if (!$('modal').classList.contains('show')) previousFocus = document.activeElement;
     $('box').innerHTML = html;
@@ -61,6 +71,7 @@
     if (focusTarget) focusTarget.focus();
   };
   const close = () => {
+    if (photoSaving) return;
     $('modal').classList.remove('show');
     if (previousFocus && previousFocus.isConnected) previousFocus.focus();
   };
@@ -101,7 +112,7 @@
         data[kind].push(item);
         close();
         render();
-        App.toast('Saved ♥');
+        App.toast('Saved');
       } catch (err) {
         if (submit) submit.disabled = false;
         App.toast(err.message);
@@ -114,6 +125,113 @@
       <h2>${App.esc(n.title || (n.kind === 'letter' ? 'A letter for you' : 'A note for you'))}</h2><p>${App.esc(n.text)}</p>
       <p class="from">— ${App.esc(n.author)}</p></div>
       <div class="actions"><button type="button" class="btn ghost" data-close>Close</button>${drawn ? '<button type="button" class="btn" data-add="notes">Add a note in return</button>' : ''}</div>`);
+  }
+
+  function showPhoto(p) {
+    open(`<div class="lightbox"><img src="${App.esc(p.image)}" alt="${App.esc(p.caption || 'A shared memory')}">
+      <p>${App.esc(p.caption)}<br><small>${App.formatDate(p.date)}</small></p></div>
+      <div class="actions photo-actions"><button type="button" class="btn ghost" data-close>Close</button>
+        <button type="button" class="btn ghost" id="photo-download">Download photo</button>
+        <button type="button" class="btn" id="photo-edit">Edit photo</button></div>`);
+    $('photo-edit').onclick = () => editPhoto(p);
+    $('photo-download').onclick = async (e) => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      try {
+        const response = await fetch(p.image);
+        if (!response.ok) throw new Error('Download failed');
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `better-together-photo${extensions[blob.type] ? `.${extensions[blob.type]}` : ''}`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) {
+        App.toast('Could not download the photo. Please try again.');
+      } finally {
+        button.disabled = false;
+      }
+    };
+  }
+
+  function editPhoto(p) {
+    const position = framing(p);
+    open(`<h2>Edit photo</h2><form id="photo-edit-form">
+      <div class="photo-edit-preview"><div class="photo-frame photo-crop" id="photo-crop">
+        <img id="photo-crop-image" src="${App.esc(p.image)}" alt="" draggable="false" style="${photoStyle(position)}">
+      </div></div>
+      <p class="meta">Drag the photo to reposition it, or use the controls below. Zoom in to move a square photo.</p>
+      <p class="meta" id="photo-preview-status" role="status"></p>
+      <div class="photo-edit-controls">
+        <div class="field"><label for="photo-position-x">Horizontal position</label><input id="photo-position-x" type="range" min="0" max="100" step="1" value="${position.positionX}"></div>
+        <div class="field"><label for="photo-position-y">Vertical position</label><input id="photo-position-y" type="range" min="0" max="100" step="1" value="${position.positionY}"></div>
+        <div class="field"><label for="photo-zoom">Zoom</label><input id="photo-zoom" type="range" min="1" max="3" step="0.1" value="${position.zoom}"></div>
+      </div>
+      <div class="field"><label for="photo-caption">Caption</label><input id="photo-caption" value="${App.esc(p.caption || '')}"></div>
+      <div class="field"><label for="photo-date">Date *</label><input id="photo-date" type="date" value="${App.esc(p.date)}" required></div>
+      <div class="actions photo-actions"><button type="button" class="btn ghost" id="photo-cancel">Cancel</button>
+        <button type="submit" class="btn">Save changes</button></div></form>`);
+    const crop = $('photo-crop');
+    const image = $('photo-crop-image');
+    const x = $('photo-position-x');
+    const y = $('photo-position-y');
+    const zoom = $('photo-zoom');
+    const previewStatus = $('photo-preview-status');
+    const refresh = () => {
+      image.style.cssText = photoStyle(position);
+      x.value = position.positionX;
+      y.value = position.positionY;
+      zoom.value = position.zoom;
+    };
+    image.onerror = () => { previewStatus.textContent = 'The photo could not be loaded for framing.'; };
+    x.oninput = () => { position.positionX = Number(x.value); refresh(); };
+    y.oninput = () => { position.positionY = Number(y.value); refresh(); };
+    zoom.oninput = () => { position.zoom = Number(zoom.value); refresh(); };
+    let drag;
+    crop.onpointerdown = (e) => {
+      if (e.button !== 0 || !image.naturalWidth || !image.naturalHeight) return;
+      const rect = crop.getBoundingClientRect();
+      const scale = Math.max(rect.width / image.naturalWidth, rect.height / image.naturalHeight) * position.zoom;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, positionX: position.positionX, positionY: position.positionY,
+        overflowX: image.naturalWidth * scale - rect.width, overflowY: image.naturalHeight * scale - rect.height };
+      crop.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    };
+    crop.onpointermove = (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const clamp = (n) => Math.round(Math.max(0, Math.min(100, n)));
+      if (drag.overflowX > 0.01) position.positionX = clamp(drag.positionX - (e.clientX - drag.x) * 100 / drag.overflowX);
+      if (drag.overflowY > 0.01) position.positionY = clamp(drag.positionY - (e.clientY - drag.y) * 100 / drag.overflowY);
+      refresh();
+    };
+    crop.onpointerup = crop.onpointercancel = () => { drag = null; };
+    $('photo-cancel').onclick = () => showPhoto(p);
+    $('photo-edit-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const body = { caption: $('photo-caption').value, date: $('photo-date').value, ...position };
+      photoSaving = true;
+      form.querySelectorAll('button, input').forEach((el) => { el.disabled = true; });
+      try {
+        const updated = await App.api(`/api/story/photos/${encodeURIComponent(p.id)}`, 'PUT', body);
+        data.photos = data.photos.map((item) => item.id === updated.id ? updated : item);
+        photoSaving = false;
+        render();
+        if (previousFocus && !previousFocus.isConnected) {
+          previousFocus = [...document.querySelectorAll('[data-photo]')].find((button) => button.dataset.photo === p.id) || $('add-memory');
+        }
+        showPhoto(updated);
+        App.toast('Photo updated');
+      } catch (error) {
+        photoSaving = false;
+        form.querySelectorAll('button, input').forEach((el) => { el.disabled = false; });
+        App.toast(error.message);
+      }
+    };
   }
 
   $('add-memory').onclick = () => open(`<h2>Add a little memory</h2><p class="sub">What would you like to keep in our story?</p>
@@ -151,9 +269,7 @@
     const photo = e.target.closest('[data-photo]');
     if (photo) {
       const p = data.photos.find((x) => x.id === photo.dataset.photo);
-      open(`<div class="lightbox"><img src="${App.esc(p.image)}" alt="${App.esc(p.caption || 'A shared memory')}">
-        <p>${App.esc(p.caption)}<br><small>${App.formatDate(p.date)}</small></p></div>
-        <div class="actions"><button type="button" class="btn ghost" data-close>Close</button></div>`);
+      showPhoto(p);
     }
   });
 

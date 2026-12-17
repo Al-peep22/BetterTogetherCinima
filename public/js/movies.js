@@ -188,7 +188,7 @@
           setBusy(false);
           updateMovie(updated);
           openDetails(updated);
-          App.toast('Rating and thoughts saved ♥');
+          App.toast('Rating and thoughts saved');
         } catch (err) { setBusy(false); App.toast(err.message); }
       };
     }
@@ -269,7 +269,7 @@
         setBusy(false);
         updateMovie(updated);
         openDetails(updated);
-        App.toast('Changes saved ♥');
+        App.toast('Changes saved');
       } catch (err) { setBusy(false); updateDate(); App.toast(err.message); }
     };
     $('edit-title').focus();

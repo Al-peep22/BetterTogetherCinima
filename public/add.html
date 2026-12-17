@@ -37,7 +37,7 @@
       </div>
       <div class="row">
         <div class="field"><label>Type</label>
-          <div class="seg"><label><input type="radio" name="type" value="movie" checked><span>🎬 Movie</span></label><label><input type="radio" name="type" value="show"><span>📺 Show</span></label></div></div>
+          <div class="seg"><label><input type="radio" name="type" value="movie" checked><span>Movie</span></label><label><input type="radio" name="type" value="show"><span>Show</span></label></div></div>
         <div class="field"><label>Status</label>
           <div class="seg"><label><input type="radio" name="status" value="watched" checked><span>Watched</span></label><label><input type="radio" name="status" value="watchlist"><span>Want to watch</span></label></div></div>
       </div>
@@ -145,7 +145,7 @@
             startedDate: watched && type === 'show' ? $('started-date').value : '',
             finishedDate: watched && type === 'show' ? $('finished-date').value : '',
           });
-          App.toast('Added ♥');
+          App.toast('Added');
           const status = radio('status');
           $('form').reset();
           updateDates();
