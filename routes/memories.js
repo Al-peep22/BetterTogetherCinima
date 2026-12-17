@@ -35,8 +35,12 @@ function fullness(count) {
 router.get('/', async (req, res) => {
   const data = await getStorage().getStory();
   const groups = new Set(data.photoGroups.map((group) => group.id));
+  const photos = new Set(data.photos.map((photo) => photo.id));
   data.photos = data.photos.map((photo) => ({
     ...photo, groupIds: (photo.groupIds || []).filter((id) => groups.has(id)),
+  }));
+  data.events = data.events.map((event) => ({
+    ...event, photoIds: (event.photoIds || []).filter((id) => photos.has(id)),
   }));
   const pulled = data.notes.filter((note) => note.pulledAt);
   res.json({
@@ -75,6 +79,13 @@ async function validGroupIds(groupIds) {
   return new Set(groupIds).size === groupIds.length && groupIds.every((id) => ids.has(id));
 }
 
+async function validPhotoIds(photoIds) {
+  if (!Array.isArray(photoIds) || photoIds.some((id) => typeof id !== 'string')) return false;
+  const { photos } = await getStorage().getStory();
+  const ids = new Set(photos.map((photo) => photo.id));
+  return new Set(photoIds).size === photoIds.length && photoIds.every((id) => ids.has(id));
+}
+
 router.post('/photo-groups', async (req, res) => {
   const name = groupName(req.body && req.body.name);
   if (!name) return res.status(400).json({ error: 'Enter a group name of 1 to 80 characters.' });
@@ -109,6 +120,8 @@ router.post('/:kind', async (req, res) => {
     item.title = String(b.title || '').trim();
     item.text = String(b.text || '').trim();
     if (!item.title) return res.status(400).json({ error: 'Title is required.' });
+    if (b.photoIds !== undefined && !await validPhotoIds(b.photoIds)) return res.status(400).json({ error: 'Choose valid photos.' });
+    item.photoIds = b.photoIds || [];
     image = parseImage(b.image);
     item.image = image ? `/uploads/${image.name}` : '';
   } else if (kind === 'notes') {
@@ -128,6 +141,35 @@ router.post('/:kind', async (req, res) => {
 
   await getStorage().addStory(kind, item, image);
   res.status(201).json(item);
+});
+
+router.put('/events/:id', async (req, res) => {
+  const b = req.body || {};
+  const changes = {};
+  if (b.date !== undefined) {
+    if (!isDate(b.date)) return res.status(400).json({ error: 'A valid date is required.' });
+    changes.date = b.date;
+  }
+  if (b.title !== undefined) {
+    if (typeof b.title !== 'string' || !b.title.trim()) return res.status(400).json({ error: 'Title is required.' });
+    changes.title = b.title.trim();
+  }
+  if (b.text !== undefined) {
+    if (typeof b.text !== 'string') return res.status(400).json({ error: 'Story must be text.' });
+    changes.text = b.text.trim();
+  }
+  if (b.photoIds !== undefined) {
+    if (!await validPhotoIds(b.photoIds)) return res.status(400).json({ error: 'Choose valid photos.' });
+    changes.photoIds = b.photoIds;
+  }
+  if (b.showLegacyImage !== undefined) {
+    if (typeof b.showLegacyImage !== 'boolean') return res.status(400).json({ error: 'Invalid original photo selection.' });
+    changes.showLegacyImage = b.showLegacyImage;
+  }
+  if (!Object.keys(changes).length) return res.status(400).json({ error: 'Provide a moment change.' });
+  const event = await getStorage().updateEvent(req.params.id, changes);
+  if (!event) return res.status(404).json({ error: 'Moment not found.' });
+  res.json(event);
 });
 
 router.put('/photos/:id', async (req, res) => {

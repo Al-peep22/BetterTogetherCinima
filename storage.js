@@ -64,6 +64,14 @@ function createFileStorage() {
       save(storyFile, data);
       return item;
     },
+    async updateEvent(id, changes) {
+      const data = story();
+      const item = data.events.find((event) => event.id === id);
+      if (!item) return null;
+      Object.assign(item, changes);
+      save(storyFile, data);
+      return item;
+    },
     async updatePhotoGroup(id, name) {
       const data = story();
       const group = data.photoGroups.find((entry) => entry.id === id);
@@ -166,6 +174,14 @@ function createMongoStorage(db) {
     async updatePhoto(id, changes) {
       const doc = await story.findOneAndUpdate(
         { section: 'photos', id },
+        { $set: changes },
+        { returnDocument: 'after', projection: { imageData: 0 } },
+      );
+      return doc ? cleanStory(doc) : null;
+    },
+    async updateEvent(id, changes) {
+      const doc = await story.findOneAndUpdate(
+        { section: 'events', id },
         { $set: changes },
         { returnDocument: 'after', projection: { imageData: 0 } },
       );

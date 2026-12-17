@@ -42,7 +42,12 @@
     <section aria-labelledby="timeline-h">
       <div class="section-title"><div><p class="eyebrow">OUR STORY SO FAR</p><h2 id="timeline-h">A timeline of us</h2></div><button class="text-btn" data-add="events">+ Add a moment</button></div>
       <p class="section-intro">The big days, the little days, and everything in between.</p>
-      <div class="timeline" id="timeline"></div>
+      <div class="timeline-controls">
+        <button type="button" class="btn ghost" id="toggle-timeline" aria-expanded="false" aria-controls="timeline">Show timeline</button>
+        <button type="button" class="btn ghost" id="open-all-moments" hidden>Open all memories</button>
+        <button type="button" class="btn ghost" id="hide-all-moments" hidden>Hide all memories</button>
+      </div>
+      <div class="timeline" id="timeline" hidden></div>
     </section>
 
     <section class="jar-section" aria-labelledby="notes-h">

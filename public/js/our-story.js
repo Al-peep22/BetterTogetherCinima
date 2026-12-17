@@ -5,6 +5,7 @@
   let jarVisible = false;
   let activeGroup = '';
   let galleryOrder = null;
+  const expandedMoments = new Set();
 
   const byDate = (a, b) => a.date.localeCompare(b.date);
   const delBtn = (kind, id) => `<button type="button" class="del" data-del="${kind}:${App.esc(id)}" aria-label="Delete ${kind === 'photos' ? 'photo' : kind === 'notes' ? 'note' : 'moment'}" title="Delete">✕</button>`;
@@ -29,6 +30,11 @@
       <figcaption>${App.esc(p.caption || 'A little memory')}<small>${App.formatDate(p.date)}</small></figcaption></figure>`;
   }
 
+  function momentPhotos(event) {
+    const legacy = event.image && event.showLegacyImage !== false ? [{ image: event.image, caption: event.title }] : [];
+    return legacy.concat((event.photoIds || []).map((id) => data.photos.find((photo) => photo.id === id)).filter(Boolean));
+  }
+
   function render() {
     const events = [...data.events].sort(byDate);
     $('together').textContent = events.length ? (() => {
@@ -37,11 +43,20 @@
       return days >= 0 ? `${days.toLocaleString()} days since our story began` : '';
     })() : '';
 
-    $('timeline').innerHTML = events.length ? events.map((e) => `
-      <div class="t-item"><div class="t-card">${e.image ? `<img src="${App.esc(e.image)}" alt="" loading="lazy">` : ''}
-        <div class="in">${delBtn('events', e.id)}<div class="t-date">${App.formatDate(e.date)}</div>
-        <h3>${App.esc(e.title)}</h3>${e.text ? `<p>${App.esc(e.text)}</p>` : ''}</div></div></div>`).join('')
+    $('timeline').innerHTML = events.length ? events.map((e) => {
+      const cover = momentPhotos(e)[0];
+      const cardId = `moment-card-${encodeURIComponent(e.id)}`;
+      const expanded = expandedMoments.has(e.id);
+      return `<div class="t-item"><div class="t-marker"><span class="t-marker-date">${App.formatDate(e.date)}</span>
+        <button type="button" class="t-dot" data-moment-toggle="${App.esc(e.id)}" aria-label="Memory: ${App.esc(e.title)}, ${App.esc(App.formatDate(e.date))}" aria-controls="${App.esc(cardId)}" aria-expanded="${expanded}"></button></div>
+        <div class="t-card" id="${App.esc(cardId)}" ${expanded ? '' : 'hidden'}>${delBtn('events', e.id)}
+        <button type="button" class="moment-trigger" data-moment="${App.esc(e.id)}">
+        ${cover ? `<img src="${App.esc(cover.image)}" alt="" loading="lazy">` : ''}
+        <span class="in"><span class="t-date">${App.formatDate(e.date)}</span>
+        <span class="moment-title">${App.esc(e.title)}</span>${e.text ? `<span class="moment-preview">${App.esc(e.text)}</span>` : ''}</span></button></div></div>`;
+    }).join('')
       : '<div class="empty">Start your timeline with a moment you never want to forget.</div>';
+    $('open-all-moments').disabled = $('hide-all-moments').disabled = !events.length;
 
     const notes = [...data.notes].sort((a, b) => b.pulledAt.localeCompare(a.pulledAt));
     const breakdown = data.pulledBy.map(({ name, count }) => `${App.esc(name)}: ${count}`).join('<br>');
@@ -128,11 +143,6 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('modal').classList.contains('show')) close(); });
 
   const forms = {
-    events: { title: 'Add a moment', html: `
-      <div class="field"><label for="f-title">Title *</label><input id="f-title" required placeholder="Our first date"></div>
-      <div class="field"><label for="f-date">Date *</label><input id="f-date" type="date" required></div>
-      <div class="field"><label for="f-text">Story</label><textarea id="f-text"></textarea></div>
-      <div class="field"><label for="f-file">Photo (optional)</label><input id="f-file" type="file" accept="image/*"></div>` },
     notes: { title: 'Leave a little love', html: `
       <div class="row"><div class="field"><label for="f-kind">Type</label><select id="f-kind"><option value="note">Love note</option><option value="letter">Letter</option></select></div>
       <div class="field"><label for="f-date">Date written *</label><input id="f-date" type="date" required></div></div>
@@ -145,6 +155,7 @@
   };
 
   function openForm(kind) {
+    if (kind === 'events') { momentForm(); return; }
     open(`<h2>${forms[kind].title}</h2><form id="f">${forms[kind].html}${kind === 'photos' ? groupChoices(activeGroup ? [activeGroup] : []) : ''}
       <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn">Save</button></div></form>`);
     $('f-date').value = App.today();
@@ -171,6 +182,128 @@
         App.toast(err.message);
       }
     };
+  }
+
+  function showMoment(event) {
+    const photos = momentPhotos(event);
+    open(`<div class="moment-detail"><div class="t-date">${App.formatDate(event.date)}</div>
+      <h2>${App.esc(event.title)}</h2>${event.text ? `<p class="moment-story">${App.esc(event.text)}</p>` : ''}
+      ${photos.length ? `<div class="moment-photo"><img id="moment-image" alt=""><p id="moment-photo-caption"></p>
+        ${photos.length > 1 ? `<div class="moment-photo-nav"><button type="button" class="btn ghost small" id="moment-prev">Previous</button>
+        <span id="moment-photo-count" aria-live="polite"></span><button type="button" class="btn ghost small" id="moment-next">Next</button></div>` : ''}</div>` : ''}
+      </div><div class="actions"><button type="button" class="btn ghost" data-close>Close</button><button type="button" class="btn" id="moment-edit">Edit moment</button></div>`);
+    if (photos.length) {
+      let index = 0;
+      const update = () => {
+        $('moment-image').src = photos[index].image;
+        $('moment-image').alt = photos[index].caption || 'A shared memory';
+        $('moment-photo-caption').textContent = photos[index].caption || '';
+        if (photos.length > 1) {
+          $('moment-photo-count').textContent = `${index + 1} of ${photos.length}`;
+          $('moment-prev').disabled = index === 0;
+          $('moment-next').disabled = index === photos.length - 1;
+        }
+      };
+      if (photos.length > 1) {
+        $('moment-prev').onclick = () => { index--; update(); };
+        $('moment-next').onclick = () => { index++; update(); };
+      }
+      update();
+    }
+    $('moment-edit').onclick = () => momentForm(event);
+  }
+
+  function momentForm(event) {
+    const selected = new Set(event ? (event.photoIds || []).filter((id) => data.photos.some((photo) => photo.id === id)) : []);
+    const uploaded = [];
+    let pendingFiles = [];
+    open(`<h2>${event ? 'Edit moment' : 'Add a moment'}</h2><form id="moment-form">
+      <div class="field"><label for="moment-title">Title *</label><input id="moment-title" required placeholder="Our first date" value="${App.esc(event ? event.title : '')}"></div>
+      <div class="field"><label for="moment-date">Date *</label><input id="moment-date" type="date" required value="${App.esc(event ? event.date : App.today())}"></div>
+      <div class="field"><label for="moment-text">Story</label><textarea id="moment-text">${App.esc(event ? event.text : '')}</textarea></div>
+      ${event && event.image ? `<label class="group-choice"><input type="checkbox" id="moment-legacy" ${event.showLegacyImage !== false ? 'checked' : ''}>Include original timeline photo</label>` : ''}
+      <div class="field"><label for="moment-files">Upload new photos</label><input id="moment-files" type="file" accept="image/*" multiple>
+        <p class="meta">New photos are also added to All with this moment's title and date.</p>
+        <p class="meta" id="moment-pending" aria-live="polite"></p><button type="button" class="text-btn" id="moment-clear-files" hidden>Clear selected uploads</button></div>
+      <fieldset class="group-choices"><legend>Choose photos already in All</legend><div class="group-photo-list" id="moment-photo-list"></div></fieldset>
+      <p class="meta" id="moment-save-status" role="status"></p>
+      <div class="actions"><button type="button" class="btn ghost" id="moment-cancel">Cancel</button><button type="submit" class="btn">Save moment</button></div></form>`);
+
+    const refreshChoices = () => {
+      $('moment-photo-list').innerHTML = data.photos.length ? data.photos.map((photo) => `
+        <label class="group-photo-choice"><img src="${App.esc(photo.image)}" alt="" loading="lazy">
+        <span><input type="checkbox" data-moment-photo value="${App.esc(photo.id)}" ${selected.has(photo.id) ? 'checked' : ''}>
+        ${App.esc(photo.caption || App.formatDate(photo.date) || 'Photo')}</span></label>`).join('')
+        : '<p class="meta">No photos in the collection yet.</p>';
+    };
+    const refreshPending = () => {
+      $('moment-pending').textContent = pendingFiles.length ? `${pendingFiles.length} ${pendingFiles.length === 1 ? 'photo' : 'photos'} ready to upload` : '';
+      $('moment-clear-files').hidden = !pendingFiles.length;
+    };
+    refreshChoices();
+    $('moment-photo-list').onchange = (e) => {
+      if (!e.target.matches('[data-moment-photo]')) return;
+      if (e.target.checked) selected.add(e.target.value);
+      else selected.delete(e.target.value);
+    };
+    $('moment-files').onchange = (e) => {
+      pendingFiles.push(...e.target.files);
+      e.target.value = '';
+      refreshPending();
+    };
+    $('moment-clear-files').onclick = () => { pendingFiles = []; refreshPending(); };
+    $('moment-cancel').onclick = () => { if (event) showMoment(event); else close(); };
+    $('moment-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const title = $('moment-title').value.trim();
+      const date = $('moment-date').value;
+      if (!title) { $('moment-title').setCustomValidity('Title is required.'); $('moment-title').reportValidity(); return; }
+      const body = { title, date, text: $('moment-text').value, photoIds: [] };
+      if ($('moment-legacy')) body.showLegacyImage = $('moment-legacy').checked;
+      photoSaving = true;
+      form.querySelectorAll('button, input, textarea').forEach((el) => { el.disabled = true; });
+      try {
+        while (pendingFiles.length) {
+          $('moment-save-status').textContent = `Uploading photos (${pendingFiles.length} remaining)...`;
+          const image = await App.resizeImage(pendingFiles[0]);
+          const photo = await App.api('/api/story/photos', 'POST', { date, caption: title, image });
+          data.photos.push(photo);
+          uploaded.push(photo.id);
+          selected.add(photo.id);
+          pendingFiles.shift();
+          refreshPending();
+        }
+        for (const id of uploaded) {
+          const photo = data.photos.find((item) => item.id === id);
+          if (photo.date !== date || photo.caption !== title) {
+            const updated = await App.api(`/api/story/photos/${encodeURIComponent(id)}`, 'PUT', { date, caption: title });
+            data.photos = data.photos.map((item) => item.id === id ? updated : item);
+          }
+        }
+        body.photoIds = [...selected];
+        $('moment-save-status').textContent = 'Saving moment...';
+        const saved = await App.api(event ? `/api/story/events/${encodeURIComponent(event.id)}` : '/api/story/events', event ? 'PUT' : 'POST', body);
+        if (event) data.events = data.events.map((item) => item.id === saved.id ? saved : item);
+        else data.events.push(saved);
+        photoSaving = false;
+        render();
+        const selector = expandedMoments.has(saved.id) ? '[data-moment]' : '[data-moment-toggle]';
+        const key = expandedMoments.has(saved.id) ? 'moment' : 'momentToggle';
+        previousFocus = $('timeline').hidden ? $('toggle-timeline')
+          : [...$('timeline').querySelectorAll(selector)].find((button) => button.dataset[key] === saved.id) || $('toggle-timeline');
+        showMoment(saved);
+        App.toast(event ? 'Moment updated' : 'Moment saved');
+      } catch (err) {
+        photoSaving = false;
+        form.querySelectorAll('button, input, textarea').forEach((el) => { el.disabled = false; });
+        refreshChoices();
+        render();
+        $('moment-save-status').textContent = `${err.message}${uploaded.length ? ' Uploaded photos remain in All and are selected here for retry.' : ''}`;
+        App.toast('Could not save the moment. Please check the form.');
+      }
+    };
+    $('moment-title').oninput = (e) => e.target.setCustomValidity('');
   }
 
   function showNote(n, drawn = false) {
@@ -350,6 +483,29 @@
     };
   }
 
+  function setMomentExpanded(button, expanded) {
+    const id = button.dataset.momentToggle;
+    if (expanded) expandedMoments.add(id);
+    else expandedMoments.delete(id);
+    button.setAttribute('aria-expanded', String(expanded));
+    button.closest('.t-item').querySelector('.t-card').hidden = !expanded;
+  }
+
+  $('toggle-timeline').onclick = () => {
+    const visible = $('timeline').hidden;
+    $('timeline').hidden = !visible;
+    $('open-all-moments').hidden = !visible;
+    $('hide-all-moments').hidden = !visible;
+    $('toggle-timeline').setAttribute('aria-expanded', String(visible));
+    $('toggle-timeline').textContent = visible ? 'Close timeline' : 'Show timeline';
+  };
+  $('open-all-moments').onclick = () => {
+    $('timeline').querySelectorAll('[data-moment-toggle]').forEach((button) => setMomentExpanded(button, true));
+  };
+  $('hide-all-moments').onclick = () => {
+    $('timeline').querySelectorAll('[data-moment-toggle]').forEach((button) => setMomentExpanded(button, false));
+  };
+
   $('add-memory').onclick = () => open(`<h2>Add a little memory</h2><p class="sub">What would you like to keep in our story?</p>
     <div class="memory-choices"><button type="button" class="btn ghost" data-add="events">A moment for our timeline</button>
     <button type="button" class="btn ghost" data-add="notes">A note or letter</button>
@@ -396,6 +552,8 @@
   };
 
   document.addEventListener('click', async (e) => {
+    const marker = e.target.closest('[data-moment-toggle]');
+    if (marker) { setMomentExpanded(marker, marker.getAttribute('aria-expanded') !== 'true'); return; }
     const tab = e.target.closest('[data-group]');
     if (tab) {
       activeGroup = tab.dataset.group;
@@ -443,13 +601,17 @@
       try {
         await App.api(`/api/story/${kind}/${id}`, 'DELETE');
         data[kind] = data[kind].filter((x) => x.id !== id);
+        if (kind === 'events') expandedMoments.delete(id);
         render();
+        if (kind === 'events') $('toggle-timeline').focus();
         if (kind === 'notes') await updateVisibleJar();
       } catch (err) { App.toast(err.message); }
       return;
     }
     const note = e.target.closest('[data-open]');
     if (note) { showNote(data.notes.find((x) => x.id === note.dataset.open)); return; }
+    const moment = e.target.closest('[data-moment]');
+    if (moment) { showMoment(data.events.find((x) => x.id === moment.dataset.moment)); return; }
     const photo = e.target.closest('[data-photo]');
     if (photo) {
       const p = data.photos.find((x) => x.id === photo.dataset.photo);

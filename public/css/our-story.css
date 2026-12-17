@@ -45,16 +45,34 @@ button.photo-placeholder { cursor: pointer; }
 .text-btn:hover { text-decoration: underline; }
 .section-intro { margin-top: -6px; }
 
+.timeline-controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.timeline-controls .btn[hidden] { display: none; }
 .timeline { position: relative; margin: 30px 0; padding: 10px 0; }
 .timeline::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #c3b69c; transform: translateX(-50%); }
 .timeline:has(.empty)::before { display: none; }
 .t-item { position: relative; width: 50%; padding: 0 36px 36px 0; }
 .t-item:nth-child(even) { margin-left: 50%; padding: 0 0 36px 36px; }
-.t-item::after { content: ''; position: absolute; right: -11px; top: 14px; width: 22px; height: 22px; background: var(--bg); border: 2px solid #91a28a; border-radius: 50%; }
-.t-item:nth-child(even)::after { right: auto; left: -11px; }
-.t-card { background: var(--card); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; box-shadow: var(--shadow); }
+.t-marker { position: relative; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-right: -47px; }
+.t-item:nth-child(even) .t-marker { flex-direction: row-reverse; margin-left: -47px; margin-right: 0; }
+.t-marker-date { color: #806b4e; font-size: .8rem; }
+.t-dot { position: relative; flex: 0 0 22px; width: 22px; height: 22px; padding: 0; background: var(--bg); border: 2px solid #718b6d; border-radius: 50%; cursor: pointer; }
+.t-dot::after { content: ''; position: absolute; inset: -11px; }
+.t-dot:hover, .t-dot[aria-expanded="true"] { background: #718b6d; box-shadow: inset 0 0 0 4px var(--bg); }
+.t-dot:focus-visible { outline: 3px solid #344638; outline-offset: 3px; }
+.t-card { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; box-shadow: var(--shadow); }
+.t-card:not([hidden]) { margin-top: 12px; }
 .t-card img { width: 100%; max-height: 280px; object-fit: cover; }
-.t-card .in { padding: 18px; }
+.t-card .in { display: block; padding: 18px; }
+.t-card > .del { position: absolute; z-index: 1; top: 8px; right: 8px; background: rgba(255,250,240,.9); border-radius: 50%; width: 30px; height: 30px; }
+.moment-trigger { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.moment-trigger:hover .moment-title { text-decoration: underline; }
+.moment-title { display: block; font-family: Georgia, serif; font-size: 1.25rem; font-weight: bold; margin: 4px 0 6px; padding-right: 22px; overflow-wrap: anywhere; }
+.moment-preview { display: block; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.moment-story { white-space: pre-wrap; overflow-wrap: anywhere; }
+.moment-photo { margin-top: 18px; text-align: center; }
+.moment-photo img { max-height: 55vh; margin: 0 auto; object-fit: contain; }
+.moment-photo p { margin-top: 7px; color: var(--muted); }
+.moment-photo-nav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 10px; }
 .t-date { color: #947d59; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
 .t-card h3 { font-size: 1.25rem; margin: 4px 0 6px; }
 .t-card p { color: var(--muted); white-space: pre-wrap; }
@@ -126,7 +144,7 @@ button.photo-placeholder { cursor: pointer; }
   .scrap-quote p { font-size: 1.5rem; }
   .timeline::before { left: 12px; }
   .t-item, .t-item:nth-child(even) { width: 100%; margin: 0; padding: 0 0 28px 40px; }
-  .t-item::after, .t-item:nth-child(even)::after { left: 1px; right: auto; }
+  .t-item .t-marker, .t-item:nth-child(even) .t-marker { flex-direction: row-reverse; margin-left: -39px; margin-right: 0; }
   .jar-section { flex-direction: column; text-align: center; gap: 24px; }
   .jar-actions { justify-content: center; }
 }

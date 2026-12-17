@@ -130,6 +130,57 @@ test('local file mode retains movies, story entries and private photos across re
   assert.equal((await request(server, original.photo.image, { cookie })).status, 404);
 });
 
+test('timeline moments link photos, support edits and preserve shared photos', { timeout: 30000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'better-together-moments-'));
+  let server;
+  t.after(async () => { await stop(server); fs.rmSync(dir, { recursive: true, force: true }); });
+  const env = environment(dir);
+  server = await start(env);
+  const original = await populate(server);
+  const cookie = original.cookie;
+  const photo = await request(server, '/api/story/photos', { cookie, method: 'POST', body: {
+    date: '2024-06-07', caption: 'Our moment', image: 'data:image/png;base64,bmV3',
+  } });
+  const ids = [original.photo.id, photo.body.id];
+  const post = (body) => request(server, '/api/story/events', { cookie, method: 'POST', body });
+  const valid = { date: '2024-06-07', title: 'Our moment', text: 'A story', photoIds: ids };
+  assert.equal((await post({ ...valid, photoIds: ['missing'] })).status, 400);
+  assert.equal((await post({ ...valid, photoIds: [ids[0], ids[0]] })).status, 400);
+  const created = await post(valid);
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.body.photoIds, ids);
+  const url = `/api/story/events/${created.body.id}`;
+  assert.equal((await request(server, url, { method: 'PUT', body: { title: 'No' } })).status, 401);
+  for (const body of [{ title: ' ' }, { date: '2025-02-29' }, { text: 4 }, { photoIds: ['missing'] },
+    { photoIds: 'wrong' }, { showLegacyImage: 'false' }, {}]) {
+    assert.equal((await request(server, url, { cookie, method: 'PUT', body })).status, 400);
+  }
+  const updated = await request(server, url, { cookie, method: 'PUT', body: {
+    title: '  A better title  ', date: '2024-02-29', text: 'Updated story', photoIds: [photo.body.id],
+  } });
+  assert.equal(updated.body.title, 'A better title');
+  assert.deepEqual(updated.body.photoIds, [photo.body.id]);
+  const legacyUrl = `/api/story/events/${original.event.id}`;
+  const legacy = await request(server, legacyUrl, { cookie, method: 'PUT', body: { showLegacyImage: false, photoIds: ids } });
+  assert.equal(legacy.body.image, original.event.image);
+  assert.equal(legacy.body.showLegacyImage, false);
+  assert.deepEqual((await request(server, original.event.image, { cookie })).body, Buffer.from('world'));
+  await stop(server);
+  server = await start(env);
+  const restoredCookie = await login(server, 'First', 'first-password');
+  let story = (await request(server, '/api/story', { cookie: restoredCookie })).body;
+  assert.equal(story.events.find((event) => event.id === created.body.id).text, 'Updated story');
+  assert.deepEqual(story.events.find((event) => event.id === original.event.id).photoIds, ids);
+  assert.equal(story.events.find((event) => event.id === original.event.id).showLegacyImage, false);
+  assert.equal((await request(server, `/api/story/photos/${photo.body.id}`, { cookie: restoredCookie, method: 'DELETE' })).status, 200);
+  story = (await request(server, '/api/story', { cookie: restoredCookie })).body;
+  assert.deepEqual(story.events.find((event) => event.id === created.body.id).photoIds, []);
+  assert.deepEqual(story.events.find((event) => event.id === original.event.id).photoIds, [original.photo.id]);
+  assert.equal((await request(server, legacyUrl, { cookie: restoredCookie, method: 'PUT', body: { showLegacyImage: true } })).body.showLegacyImage, true);
+  assert.equal((await request(server, legacyUrl, { cookie: restoredCookie, method: 'DELETE' })).status, 200);
+  assert.deepEqual((await request(server, original.photo.image, { cookie: restoredCookie })).body, Buffer.from('hello'));
+});
+
 test('photo groups organize existing and new photos without deleting them from All', { timeout: 30000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'better-together-groups-'));
   let server;
@@ -401,6 +452,12 @@ test('MongoDB imports, persists, edits and deletes all content and photos', { sk
   assert.equal(drawn.body.pulledBy, 'Second');
   assert.equal((await request(server, original.photo.image)).status, 401);
   assert.deepEqual((await request(server, original.photo.image, { cookie: first })).body, Buffer.from('hello'));
+  assert.deepEqual((await request(server, original.event.image, { cookie: first })).body, Buffer.from('world'));
+  const eventEdit = await request(server, `/api/story/events/${original.event.id}`, {
+    cookie: first, method: 'PUT', body: { title: 'Updated day', photoIds: [original.photo.id], showLegacyImage: false },
+  });
+  assert.equal(eventEdit.body.title, 'Updated day');
+  assert.deepEqual(eventEdit.body.photoIds, [original.photo.id]);
   assert.deepEqual((await request(server, original.event.image, { cookie: first })).body, Buffer.from('world'));
   const photoEdit = await request(server, `/api/story/photos/${original.photo.id}`, {
     cookie: first, method: 'PUT', body: { date: '2024-02-29', caption: 'Mongo photo', positionX: 15, positionY: 80, zoom: 2 },
